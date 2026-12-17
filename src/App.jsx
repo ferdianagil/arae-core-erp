@@ -1356,14 +1356,7 @@ export default function App() {
           })}
         </nav>
 
-        <div className="p-4 border-t border-current/10">
-          <button
-            onClick={() => setShowCloudModal(true)}
-            ...
-          >
-            ...
-          </button>
-        </div>
+        
       </aside>
 
       {/* MAIN CONTENT SHELL */}
