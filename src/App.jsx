@@ -1041,8 +1041,8 @@ export default function App() {
     return '';
   };
 
-  const envSupabaseUrl = getSafeEnv('VITE_SUPABASE_URL') || getSafeEnv('NEXT_PUBLIC_SUPABASE_URL');
-  const envSupabaseKey = getSafeEnv('VITE_SUPABASE_ANON_KEY') || getSafeEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY');
+  const envSupabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
+  const envSupabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
 
   const [supabaseConfig, setSupabaseConfig] = useState({
     url: envSupabaseUrl || '',
