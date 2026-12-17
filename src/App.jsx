@@ -1399,10 +1399,12 @@ export default function App() {
               </select>
             </div>
 
-          </div>
+          <div
+              className={`hidden xl:flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium ${activeTheme.controlBg}`}
+            >
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
               <span>{supabaseConfig.isConnected ? 'Supabase Live' : 'Cloud SQL Ready'}</span>
-            </button>
+            </div>
 
             <div className={`flex items-center gap-1.5 sm:gap-2 border rounded-lg px-2 sm:px-2.5 py-1.5 ${activeTheme.controlBg}`}>
               <ShieldCheck className="w-3.5 h-3.5 opacity-70 shrink-0" />
