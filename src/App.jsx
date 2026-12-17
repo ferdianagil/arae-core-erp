@@ -1056,19 +1056,19 @@ export default function App() {
   const [currentRoleId, setCurrentRoleId] = useState('direksi');
 
   // Core ERP & Financial States
-  const [coa, setCoa] = useState(INITIAL_COA);
-  const [clients, setClients] = useState(INITIAL_CLIENTS);
-  const [projects, setProjects] = useState(INITIAL_PROJECTS);
-  const [invoices, setInvoices] = useState(INITIAL_INVOICES);
-  const [spks, setSpks] = useState(INITIAL_SPKS);
-  const [companyLoans, setCompanyLoans] = useState(INITIAL_COMPANY_LOANS);
-  const [pcWallets, setPcWallets] = useState(INITIAL_PETTY_CASH_WALLETS);
-  const [pcTransactions, setPcTransactions] = useState(INITIAL_PETTY_CASH_TX);
-  const [purchaseOrders, setPurchaseOrders] = useState(INITIAL_POS);
-  const [inventory, setInventory] = useState(INITIAL_INVENTORY);
-  const [employeeLoans, setEmployeeLoans] = useState(INITIAL_EMPLOYEE_LOANS);
-  const [journals, setJournals] = useState(INITIAL_JOURNALS);
-  const [bankStatements, setBankStatements] = useState(INITIAL_BANK_STATEMENTS);
+  const [coa, setCoa] = useState(INITIAL_COA.map(acc => ({ ...acc, balance: 0 })));
+  const [clients, setClients] = useState([]);
+  const [projects, setProjects] = useState([]);
+  const [invoices, setInvoices] = useState([]);
+  const [spks, setSpks] = useState([]);
+  const [companyLoans, setCompanyLoans] = useState([]);
+  const [pcWallets, setPcWallets] = useState([]);
+  const [pcTransactions, setPcTransactions] = useState([]);
+  const [purchaseOrders, setPurchaseOrders] = useState([]);
+  const [inventory, setInventory] = useState([]);
+  const [employeeLoans, setEmployeeLoans] = useState([]);
+  const [journals, setJournals] = useState([]);
+  const [bankStatements, setBankStatements] = useState([]);
 
   // Print Modal State for A4 Invoice, Kwitansi & SPK Vendor
   const [printPreviewData, setPrintPreviewData] = useState(null); // { type: 'invoice' | 'kwitansi' | 'spk', invoice?, spk? }
