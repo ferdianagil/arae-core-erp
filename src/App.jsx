@@ -1399,7 +1399,7 @@ export default function App() {
               </select>
             </div>
 
-            <div>
+          </div>
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
               <span>{supabaseConfig.isConnected ? 'Supabase Live' : 'Cloud SQL Ready'}</span>
             </button>
