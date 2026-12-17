@@ -1359,16 +1359,9 @@ export default function App() {
         <div className="p-4 border-t border-current/10">
           <button
             onClick={() => setShowCloudModal(true)}
-            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-xs transition ${activeTheme.controlBg}`}
+            ...
           >
-            <div className="flex items-center gap-2.5">
-              <Database className="w-4 h-4 opacity-80" />
-              <div className="text-left">
-                <div className="font-medium">Supabase & Vercel</div>
-                <div className="text-[10px] text-emerald-600 font-medium">{supabaseConfig.mode}</div>
-              </div>
-            </div>
-            <ChevronRight className="w-4 h-4 opacity-50" />
+            ...
           </button>
         </div>
       </aside>
