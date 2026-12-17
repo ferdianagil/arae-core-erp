@@ -1,0 +1,6070 @@
+import React, { useState, useMemo, useEffect } from 'react';
+import {
+  LayoutDashboard, FolderKanban, Receipt, FileSpreadsheet, Wallet,
+  ShoppingCart, Package, Users, ShieldCheck, BookOpen, BarChart3,
+  Building2, Plus, Search, Filter, CheckCircle2, XCircle, Clock,
+  AlertTriangle, Printer, Download, Upload, RefreshCw, ArrowUpRight,
+  ArrowDownRight, ChevronRight, Eye, Edit3, Trash2, Check, X,
+  Database, Cloud, Terminal, Copy, FileText, CreditCard, Landmark,
+  TrendingUp, Briefcase, Layers, SlidersHorizontal, Menu, FileSignature,
+  Building, Phone, Mail, MapPin, HandCoins, Percent, PieChart, BadgeDollarSign,
+  Palette
+} from 'lucide-react';
+
+// ============================================================================
+// UTILITY FUNCTIONS (FORMAT RUPIAH, TANGGAL, TERBILANG INDONESIA)
+// ============================================================================
+
+const formatIDR = (amount) => {
+  const num = Number(amount) || 0;
+  return new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(num);
+};
+
+const formatDate = (dateStr) => {
+  if (!dateStr) return '-';
+  const d = new Date(dateStr);
+  return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+};
+
+function terbilang(angka) {
+  const bil = Math.abs(Math.floor(Number(angka) || 0));
+  if (bil === 0) return 'Nol Rupiah';
+  const huruf = ['', 'Satu', 'Dua', 'Tiga', 'Empat', 'Lima', 'Enam', 'Tujuh', 'Delapan', 'Sembilan', 'Sepuluh', 'Sebelas'];
+  const convert = (n) => {
+    if (n < 12) return ' ' + huruf[n];
+    if (n < 20) return convert(n - 10) + ' Belas';
+    if (n < 100) return convert(Math.floor(n / 10)) + ' Puluh' + convert(n % 10);
+    if (n < 200) return ' Seratus' + convert(n - 100);
+    if (n < 1000) return convert(Math.floor(n / 100)) + ' Ratus' + convert(n % 100);
+    if (n < 2000) return ' Seribu' + convert(n - 1000);
+    if (n < 1000000) return convert(Math.floor(n / 1000)) + ' Ribu' + convert(n % 1000);
+    if (n < 1000000000) return convert(Math.floor(n / 1000000)) + ' Juta' + convert(n % 1000000);
+    if (n < 1000000000000) return convert(Math.floor(n / 1000000000)) + ' Miliar' + convert(n % 1000000000);
+    return '';
+  };
+  return (convert(bil) + ' Rupiah').replace(/\s+/g, ' ').trim();
+}
+
+// ============================================================================
+// INITIAL REALISTIC MOCK DATA (PERUSAHAAN INTERIOR DESIGN & BUILD)
+// ============================================================================
+
+const COMPANY_PROFILE = {
+  name: 'PT ARSITEKTURA RUANG KREATIF',
+  tagline: 'Interior Design, Custom Furniture & Build Contractor',
+  npwp: '03.482.910.4-416.000',
+  address: 'Jl. Boulevard Alam Sutera Kav. 28 No. 12, Tangerang Selatan, Banten 15325',
+  phone: '(021) 5312-8890',
+  email: 'finance@arsitektura-ruang.co.id',
+  bankName: 'Bank Central Asia (BCA) - KCU Alam Sutera',
+  bankAccount: '604-088-9921',
+  bankHolder: 'PT Arsitektura Ruang Kreatif',
+  directorName: 'Ir. Hendra Wijaya, IAI',
+  financeManager: 'Clarissa Putri, S.E., Ak.'
+};
+
+const MODULES_LIST = [
+  { id: 'dashboard', label: 'Dashboard Eksekutif' },
+  { id: 'clients', label: 'Client List & Database' },
+  { id: 'projects', label: 'Proyek & RAB vs Realisasi' },
+  { id: 'invoices', label: 'Invoice Tracker & Cetak A4' },
+  { id: 'spk', label: 'SPK Vendor & Cetak A4' },
+  { id: 'po', label: 'Purchase Order & Termin Vendor' },
+  { id: 'petty_cash', label: 'Petty Cash Kantor & Proyek' },
+  { id: 'inventory', label: 'Stok Gudang Material' },
+  { id: 'company_loans', label: 'Pinjaman & Pendanaan Perusahaan' },
+  { id: 'hr_loans', label: 'Kasbon / Hutang Karyawan' },
+  { id: 'accounting', label: 'COA, Jurnal & Rekonsiliasi Bank' },
+  { id: 'reports', label: 'Laporan Keuangan & SPT 1771' },
+  { id: 'rbac', label: 'Manajemen Role & Hak Akses' },
+];
+
+const INITIAL_ROLES = [
+  {
+    id: 'direksi',
+    name: 'Direksi',
+    description: 'Akses penuh seluruh modul, persetujuan strategis, SPK, pendanaan, dan laporan keuangan.',
+    permissions: Object.fromEntries(MODULES_LIST.map(m => [m.id, { view: true, create: true, edit: true, delete: true, approve: true }]))
+  },
+  {
+    id: 'finance',
+    name: 'Finance',
+    description: 'Pengelolaan jurnal, rekonsiliasi bank, invoice, pembayaran PO/SPK, pinjaman perusahaan, SPT, dan approval petty cash.',
+    permissions: {
+      dashboard: { view: true, create: false, edit: false, delete: false, approve: false },
+      clients: { view: true, create: true, edit: true, delete: false, approve: false },
+      projects: { view: true, create: false, edit: true, delete: false, approve: true },
+      invoices: { view: true, create: true, edit: true, delete: false, approve: true },
+      spk: { view: true, create: false, edit: true, delete: false, approve: true },
+      po: { view: true, create: false, edit: true, delete: false, approve: true },
+      petty_cash: { view: true, create: true, edit: true, delete: false, approve: true },
+      inventory: { view: true, create: false, edit: false, delete: false, approve: false },
+      company_loans: { view: true, create: true, edit: true, delete: false, approve: true },
+      hr_loans: { view: true, create: true, edit: true, delete: false, approve: true },
+      accounting: { view: true, create: true, edit: true, delete: true, approve: true },
+      reports: { view: true, create: true, edit: false, delete: false, approve: true },
+      rbac: { view: false, create: false, edit: false, delete: false, approve: false },
+    }
+  },
+  {
+    id: 'sales',
+    name: 'Sales',
+    description: 'Pengelolaan database klien, pembuatan proyek baru, RAB penawaran klien, dan monitoring penagihan termin.',
+    permissions: {
+      dashboard: { view: true, create: false, edit: false, delete: false, approve: false },
+      clients: { view: true, create: true, edit: true, delete: false, approve: false },
+      projects: { view: true, create: true, edit: true, delete: false, approve: false },
+      invoices: { view: true, create: true, edit: false, delete: false, approve: false },
+      spk: { view: false, create: false, edit: false, delete: false, approve: false },
+      po: { view: false, create: false, edit: false, delete: false, approve: false },
+      petty_cash: { view: false, create: false, edit: false, delete: false, approve: false },
+      inventory: { view: true, create: false, edit: false, delete: false, approve: false },
+      company_loans: { view: false, create: false, edit: false, delete: false, approve: false },
+      hr_loans: { view: false, create: false, edit: false, delete: false, approve: false },
+      accounting: { view: false, create: false, edit: false, delete: false, approve: false },
+      reports: { view: false, create: false, edit: false, delete: false, approve: false },
+      rbac: { view: false, create: false, edit: false, delete: false, approve: false },
+    }
+  },
+  {
+    id: 'purchasing',
+    name: 'Purchasing',
+    description: 'Pembuatan PO & SPK ke supplier/subkontraktor, negosiasi termin vendor, dan monitoring pengiriman.',
+    permissions: {
+      dashboard: { view: true, create: false, edit: false, delete: false, approve: false },
+      clients: { view: true, create: false, edit: false, delete: false, approve: false },
+      projects: { view: true, create: false, edit: false, delete: false, approve: false },
+      invoices: { view: false, create: false, edit: false, delete: false, approve: false },
+      spk: { view: true, create: true, edit: true, delete: false, approve: false },
+      po: { view: true, create: true, edit: true, delete: false, approve: false },
+      petty_cash: { view: true, create: true, edit: false, delete: false, approve: false },
+      inventory: { view: true, create: true, edit: true, delete: false, approve: false },
+      company_loans: { view: false, create: false, edit: false, delete: false, approve: false },
+      hr_loans: { view: false, create: false, edit: false, delete: false, approve: false },
+      accounting: { view: false, create: false, edit: false, delete: false, approve: false },
+      reports: { view: false, create: false, edit: false, delete: false, approve: false },
+      rbac: { view: false, create: false, edit: false, delete: false, approve: false },
+    }
+  },
+  {
+    id: 'gudang',
+    name: 'Gudang',
+    description: 'Penerimaan barang PO, pengeluaran material ke proyek, dan stok opname.',
+    permissions: {
+      dashboard: { view: true, create: false, edit: false, delete: false, approve: false },
+      clients: { view: false, create: false, edit: false, delete: false, approve: false },
+      projects: { view: true, create: false, edit: false, delete: false, approve: false },
+      invoices: { view: false, create: false, edit: false, delete: false, approve: false },
+      spk: { view: false, create: false, edit: false, delete: false, approve: false },
+      po: { view: true, create: false, edit: true, delete: false, approve: false },
+      petty_cash: { view: false, create: false, edit: false, delete: false, approve: false },
+      inventory: { view: true, create: true, edit: true, delete: false, approve: true },
+      company_loans: { view: false, create: false, edit: false, delete: false, approve: false },
+      hr_loans: { view: false, create: false, edit: false, delete: false, approve: false },
+      accounting: { view: false, create: false, edit: false, delete: false, approve: false },
+      reports: { view: false, create: false, edit: false, delete: false, approve: false },
+      rbac: { view: false, create: false, edit: false, delete: false, approve: false },
+    }
+  },
+  {
+    id: 'hr',
+    name: 'HR',
+    description: 'Pengelolaan kasbon karyawan, skema cicilan potong gaji, dan administrasi SDM.',
+    permissions: {
+      dashboard: { view: true, create: false, edit: false, delete: false, approve: false },
+      clients: { view: false, create: false, edit: false, delete: false, approve: false },
+      projects: { view: false, create: false, edit: false, delete: false, approve: false },
+      invoices: { view: false, create: false, edit: false, delete: false, approve: false },
+      spk: { view: false, create: false, edit: false, delete: false, approve: false },
+      po: { view: false, create: false, edit: false, delete: false, approve: false },
+      petty_cash: { view: true, create: true, edit: false, delete: false, approve: false },
+      inventory: { view: false, create: false, edit: false, delete: false, approve: false },
+      company_loans: { view: false, create: false, edit: false, delete: false, approve: false },
+      hr_loans: { view: true, create: true, edit: true, delete: false, approve: true },
+      accounting: { view: false, create: false, edit: false, delete: false, approve: false },
+      reports: { view: false, create: false, edit: false, delete: false, approve: false },
+      rbac: { view: false, create: false, edit: false, delete: false, approve: false },
+    }
+  },
+  {
+    id: 'admin_lapangan',
+    name: 'Admin Lapangan',
+    description: 'Input pengeluaran petty cash proyek lapangan, permintaan material gudang, SPK lapangan, dan progres kerja.',
+    permissions: {
+      dashboard: { view: true, create: false, edit: false, delete: false, approve: false },
+      clients: { view: true, create: false, edit: false, delete: false, approve: false },
+      projects: { view: true, create: false, edit: true, delete: false, approve: false },
+      invoices: { view: false, create: false, edit: false, delete: false, approve: false },
+      spk: { view: true, create: false, edit: false, delete: false, approve: false },
+      po: { view: true, create: false, edit: false, delete: false, approve: false },
+      petty_cash: { view: true, create: true, edit: true, delete: false, approve: false },
+      inventory: { view: true, create: true, edit: false, delete: false, approve: false },
+      company_loans: { view: false, create: false, edit: false, delete: false, approve: false },
+      hr_loans: { view: false, create: false, edit: false, delete: false, approve: false },
+      accounting: { view: false, create: false, edit: false, delete: false, approve: false },
+      reports: { view: false, create: false, edit: false, delete: false, approve: false },
+      rbac: { view: false, create: false, edit: false, delete: false, approve: false },
+    }
+  }
+];
+
+const INITIAL_COA = [
+  { code: '1-1001', name: 'Kas Besar & Brankas Kantor', category: 'Aset', subCategory: 'Kas & Setara Kas', normalBalance: 'Debit', balance: 45000000 },
+  { code: '1-1002', name: 'Bank BCA Operasional (604-088-9921)', category: 'Aset', subCategory: 'Kas & Setara Kas', normalBalance: 'Debit', balance: 685400000 },
+  { code: '1-1003', name: 'Petty Cash Kantor', category: 'Aset', subCategory: 'Kas & Setara Kas', normalBalance: 'Debit', balance: 8450000 },
+  { code: '1-1004', name: 'Petty Cash Lapangan Proyek', category: 'Aset', subCategory: 'Kas & Setara Kas', normalBalance: 'Debit', balance: 16200000 },
+  { code: '1-1201', name: 'Piutang Usaha Proyek (Termin)', category: 'Aset', subCategory: 'Piutang Usaha', normalBalance: 'Debit', balance: 345000000 },
+  { code: '1-1202', name: 'Piutang Kasbon Karyawan', category: 'Aset', subCategory: 'Piutang Lain-lain', normalBalance: 'Debit', balance: 18500000 },
+  { code: '1-1301', name: 'Persediaan Material Gudang', category: 'Aset', subCategory: 'Persediaan', normalBalance: 'Debit', balance: 142800000 },
+  { code: '1-2101', name: 'Peralatan Workshop & Mesin Kayu', category: 'Aset', subCategory: 'Aset Tetap', normalBalance: 'Debit', balance: 320000000 },
+  { code: '1-2109', name: 'Akumulasi Penyusutan Peralatan', category: 'Aset', subCategory: 'Aset Tetap', normalBalance: 'Kredit', balance: 64000000 },
+  { code: '2-1101', name: 'Hutang Usaha Vendor / Supplier / SPK', category: 'Liabilitas', subCategory: 'Hutang Usaha', normalBalance: 'Kredit', balance: 112500000 },
+  { code: '2-1201', name: 'Pendapatan Diterima Dimuka (DP Proyek)', category: 'Liabilitas', subCategory: 'Hutang Lancar Lainnya', normalBalance: 'Kredit', balance: 150000000 },
+  { code: '2-1301', name: 'Hutang Pajak (PPN & PPh 23/4(2))', category: 'Liabilitas', subCategory: 'Hutang Pajak', normalBalance: 'Kredit', balance: 28400000 },
+  { code: '2-2101', name: 'Hutang Pemegang Saham / Suntikan Dana Owner', category: 'Liabilitas', subCategory: 'Hutang Pembiayaan', normalBalance: 'Kredit', balance: 150000000 },
+  { code: '2-2102', name: 'Hutang Kredit Bank (Modal Kerja / Investasi)', category: 'Liabilitas', subCategory: 'Hutang Pembiayaan', normalBalance: 'Kredit', balance: 240000000 },
+  { code: '2-2103', name: 'Hutang Gadai Aset / BPKB / Sertifikat', category: 'Liabilitas', subCategory: 'Hutang Pembiayaan', normalBalance: 'Kredit', balance: 65000000 },
+  { code: '3-1001', name: 'Modal Disetor Pemegang Saham', category: 'Ekuitas', subCategory: 'Modal', normalBalance: 'Kredit', balance: 500000000 },
+  { code: '3-2001', name: 'Laba Ditahan (Retained Earnings)', category: 'Ekuitas', subCategory: 'Laba Ditahan', normalBalance: 'Kredit', balance: 212350000 },
+  { code: '4-1001', name: 'Pendapatan Jasa Desain & Build Interior', category: 'Pendapatan', subCategory: 'Pendapatan Usaha', normalBalance: 'Kredit', balance: 1480000000 },
+  { code: '4-1002', name: 'Pendapatan Custom Furniture', category: 'Pendapatan', subCategory: 'Pendapatan Usaha', normalBalance: 'Kredit', balance: 420000000 },
+  { code: '5-1001', name: 'HPP - Material Utama (Multiplek, Kayu, Besi)', category: 'HPP', subCategory: 'Harga Pokok Penjualan', normalBalance: 'Debit', balance: 540000000 },
+  { code: '5-1002', name: 'HPP - Finishing (HPL, Cat Duco, Veneer)', category: 'HPP', subCategory: 'Harga Pokok Penjualan', normalBalance: 'Debit', balance: 215000000 },
+  { code: '5-1003', name: 'HPP - Upah Tukang & Subkontraktor SPK / MEP', category: 'HPP', subCategory: 'Harga Pokok Penjualan', normalBalance: 'Debit', balance: 365000000 },
+  { code: '5-1004', name: 'HPP - Operasional & Transportasi Lapangan', category: 'HPP', subCategory: 'Harga Pokok Penjualan', normalBalance: 'Debit', balance: 68000000 },
+  { code: '6-1001', name: 'Beban Gaji & Tunjangan Staf Kantor', category: 'Beban Operasional', subCategory: 'Beban Umum & Administrasi', normalBalance: 'Debit', balance: 285000000 },
+  { code: '6-1002', name: 'Beban Sewa Studio & Workshop', category: 'Beban Operasional', subCategory: 'Beban Umum & Administrasi', normalBalance: 'Debit', balance: 96000000 },
+  { code: '6-1003', name: 'Beban Listrik, Air, Internet & Software CAD', category: 'Beban Operasional', subCategory: 'Beban Umum & Administrasi', normalBalance: 'Debit', balance: 34500000 },
+  { code: '6-1004', name: 'Beban Penyusutan Aset Tetap', category: 'Beban Operasional', subCategory: 'Beban Umum & Administrasi', normalBalance: 'Debit', balance: 22400000 },
+  { code: '6-1005', name: 'Beban Representasi & Jamuan Klien (Koreksi Fiskal)', category: 'Beban Operasional', subCategory: 'Beban Non-Deductible', normalBalance: 'Debit', balance: 15000000 },
+  { code: '6-2001', name: 'Beban Bunga Pinjaman Bank & Gadai', category: 'Beban Operasional', subCategory: 'Beban Pembiayaan', normalBalance: 'Debit', balance: 18500000 },
+];
+
+const INITIAL_CLIENTS = [
+  {
+    id: 'CLN-001',
+    name: 'Bpk. Budi Santoso',
+    picName: 'Bpk. Budi Santoso',
+    category: 'Residential',
+    phone: '0812-8890-1122',
+    email: 'budi.santoso@gmail.com',
+    npwp: '08.412.551.2-071.000',
+    address: 'Jl. Teuku Umar No. 45, Menteng, Jakarta Pusat',
+    notes: 'Klien VIP proyek penthouse & private residence.'
+  },
+  {
+    id: 'CLN-002',
+    name: 'PT Nusantara Digital Indonesia',
+    picName: 'Ibu Amanda Lestari (GA & Procurement)',
+    category: 'Office',
+    phone: '021-5088-7740',
+    email: 'amanda.lestari@nusantaradigital.id',
+    npwp: '02.771.904.8-012.000',
+    address: 'District 8 Treasury Tower Lt. 22, SCBD, Jakarta Selatan',
+    notes: 'Perusahaan teknologi, pembayaran termin via transfer korporat dengan PPh 4(2).'
+  },
+  {
+    id: 'CLN-003',
+    name: 'CV Kopi Nusantara Jaya',
+    picName: 'Bpk. Kevin Hartono',
+    category: 'Commercial',
+    phone: '0811-9920-4455',
+    email: 'kevin@artisanroastery.co.id',
+    npwp: '31.662.108.5-416.000',
+    address: 'Ruko Sorrento Place No. 18, Gading Serpong, Tangerang',
+    notes: 'Jaringan cafe & roastery, rencana buka cabang baru Q1 2027.'
+  }
+];
+
+const INITIAL_PROJECTS = [
+  {
+    id: 'PRJ-2026-001',
+    clientId: 'CLN-001',
+    name: 'Interior Penthouse Pak Budi Santoso - Menteng',
+    client: 'Bpk. Budi Santoso',
+    clientAddress: 'Jl. Teuku Umar No. 45, Menteng, Jakarta Pusat',
+    contractValue: 950000000,
+    startDate: '2026-09-01',
+    endDate: '2026-12-28',
+    progress: 78,
+    status: 'In Progress',
+    siteAdmin: 'Rizky Pratama',
+    rabCategories: [
+      { category: 'Material Utama (Multiplek & Rangka)', rab: 240000000, actual: 212500000 },
+      { category: 'Finishing (HPL Taco, Duco & Marmer)', rab: 165000000, actual: 158000000 },
+      { category: 'Jasa Tukang & Instalasi Sipil', rab: 185000000, actual: 162000000 },
+      { category: 'Mekanikal, Elektrikal & Lighting (MEP)', rab: 85000000, actual: 89400000 },
+      { category: 'Operasional & Langsir Lapangan', rab: 35000000, actual: 27800000 },
+    ]
+  },
+  {
+    id: 'PRJ-2026-002',
+    clientId: 'CLN-002',
+    name: 'Fit-Out Kantor PT Nusantara Digital - SCBD',
+    client: 'PT Nusantara Digital Indonesia',
+    clientAddress: 'District 8 Treasury Tower Lt. 22, SCBD, Jakarta Selatan',
+    contractValue: 1350000000,
+    startDate: '2026-10-15',
+    endDate: '2027-02-15',
+    progress: 45,
+    status: 'In Progress',
+    siteAdmin: 'Dimas Saputra',
+    rabCategories: [
+      { category: 'Material Utama (Partisi Kaca, Aluminium, Kayu)', rab: 390000000, actual: 210000000 },
+      { category: 'Finishing (Karpet Tile, HPL, Akustik)', rab: 220000000, actual: 98000000 },
+      { category: 'Jasa Tukang & Subkon Plafon', rab: 245000000, actual: 115000000 },
+      { category: 'Mekanikal, Elektrikal, HVAC & IT Cabling', rab: 150000000, actual: 84000000 },
+      { category: 'Operasional, Izin Gedung & Keamanan', rab: 45000000, actual: 22500000 },
+    ]
+  },
+  {
+    id: 'PRJ-2026-003',
+    clientId: 'CLN-003',
+    name: 'Showroom & Cafe Artisan Roastery - BSD City',
+    client: 'CV Kopi Nusantara Jaya',
+    clientAddress: 'Ruko Sorrento Place No. 18, Gading Serpong, Tangerang',
+    contractValue: 520000000,
+    startDate: '2026-08-01',
+    endDate: '2026-11-30',
+    progress: 100,
+    status: 'Completed',
+    siteAdmin: 'Rizky Pratama',
+    rabCategories: [
+      { category: 'Material Utama (Besi Hollow & Kayu Solid)', rab: 135000000, actual: 131000000 },
+      { category: 'Finishing (Terrazzo, Duco & HPL)', rab: 95000000, actual: 93500000 },
+      { category: 'Jasa Tukang & Custom Bar Counter', rab: 110000000, actual: 108000000 },
+      { category: 'Mekanikal, Plumbing & Exhaust', rab: 55000000, actual: 52000000 },
+      { category: 'Operasional & Transportasi', rab: 20000000, actual: 18900000 },
+    ]
+  }
+];
+
+const INITIAL_SPKS = [
+  {
+    id: 'SPK/ARK/2026/10/008',
+    projectId: 'PRJ-2026-001',
+    vendorName: 'CV Karya Jaya Mebel & Finishing',
+    vendorPic: 'Bpk. Slamet Riyadi',
+    vendorAddress: 'Jl. Raya Serpong Km. 8 No. 22, Tangerang Selatan',
+    workTitle: 'Pekerjaan Fabrikasi & Instalasi Custom Wardrobe, Kitchen Set, dan Wall Panel',
+    scopeOfWork: '1. Fabrikasi kabinet multiplek 18mm finishing HPL Taco & Cat Duco sesuai gambar kerja.\n2. Pengiriman dan instalasi presisi di unit Penthouse Menteng.\n3. Pemasangan aksesoris engsel slowmotion & rel laci tandem.',
+    contractValue: 165000000,
+    retentionPercent: 5,
+    startDate: '2026-10-05',
+    endDate: '2026-12-20',
+    status: 'Active',
+    terms: [
+      { id: 'SPK-T1', label: 'Termin 1 - DP Mobilisasi Workshop (30%)', amount: 49500000, status: 'Paid', paidDate: '2026-10-06' },
+      { id: 'SPK-T2', label: 'Termin 2 - Barang Tiba di Lokasi (40%)', amount: 66000000, status: 'Paid', paidDate: '2026-11-18' },
+      { id: 'SPK-T3', label: 'Termin 3 - BAST Selesai 100% (25%)', amount: 41250000, status: 'Unpaid', paidDate: null },
+      { id: 'SPK-T4', label: 'Retensi Masa Pemeliharaan 60 Hari (5%)', amount: 8250000, status: 'Unpaid', paidDate: null },
+    ]
+  },
+  {
+    id: 'SPK/ARK/2026/11/012',
+    projectId: 'PRJ-2026-002',
+    vendorName: 'PT Graha Elektro & HVAC Mandiri',
+    vendorPic: 'Ir. Bagus Prakoso',
+    vendorAddress: 'Komplek Ruko Daan Mogot Baru Blok K-14, Jakarta Barat',
+    workTitle: 'Pekerjaan Instalasi Elektrikal, Penerangan LED, Data Cabling & Ducting AC',
+    scopeOfWork: '1. Penarikan kabel NYM/NYA, instalasi panel MCB, stop kontak lantai & meja kerja.\n2. Instalasi lampu magnetic track, downlight, dan jaringan LAN Cat-6.\n3. Modifikasi ducting AC split duct & uji commissioning.',
+    contractValue: 140000000,
+    retentionPercent: 5,
+    startDate: '2026-11-01',
+    endDate: '2027-01-30',
+    status: 'Active',
+    terms: [
+      { id: 'SPK-T1', label: 'Termin 1 - DP Pengadaan Kabel & Material MEP (35%)', amount: 49000000, status: 'Paid', paidDate: '2026-11-03' },
+      { id: 'SPK-T2', label: 'Termin 2 - Progres Fisik 60% (35%)', amount: 49000000, status: 'Unpaid', paidDate: null },
+      { id: 'SPK-T3', label: 'Termin 3 - BAST & Testing (25%)', amount: 35000000, status: 'Unpaid', paidDate: null },
+      { id: 'SPK-T4', label: 'Retensi Garansi Instalasi (5%)', amount: 7000000, status: 'Unpaid', paidDate: null },
+    ]
+  }
+];
+
+const INITIAL_COMPANY_LOANS = [
+  {
+    id: 'FIN-2026-001',
+    sourceType: 'Owner', // 'Owner' | 'Bank' | 'Gadai'
+    lenderName: 'Ir. Hendra Wijaya (Komisaris / Owner)',
+    purpose: 'Suntikan Modal Kerja Talangan Proyek Fit-Out SCBD',
+    collateral: 'Tanpa Agunan (Perjanjian Hutang Pemegang Saham)',
+    disbursementDate: '2026-10-10',
+    dueDate: '2027-04-10',
+    principalAmount: 200000000,
+    paidPrincipal: 50000000,
+    interestRatePercent: 0,
+    totalInterestPaid: 0,
+    coaCode: '2-2101',
+    status: 'Active',
+    payments: [
+      { id: 'PAY-L1', date: '2026-11-25', principalPaid: 50000000, interestPaid: 0, notes: 'Pengembalian tahap 1 dari pencairan termin DP SCBD' }
+    ]
+  },
+  {
+    id: 'FIN-2026-002',
+    sourceType: 'Bank',
+    lenderName: 'Bank BCA - Kredit Modal Kerja (KMK)',
+    purpose: 'Ekspansi Mesin CNC Workshop & Modal Kerja Kontrak Korporat',
+    collateral: 'SHGB Ruko Workshop & Mesin Produksi',
+    disbursementDate: '2026-06-15',
+    dueDate: '2028-06-15',
+    principalAmount: 300000000,
+    paidPrincipal: 60000000,
+    interestRatePercent: 9.5,
+    totalInterestPaid: 14250000,
+    coaCode: '2-2102',
+    status: 'Active',
+    payments: [
+      { id: 'PAY-L2', date: '2026-11-15', principalPaid: 12500000, interestPaid: 2375000, notes: 'Angsuran bulanan ke-5 KMK BCA' },
+      { id: 'PAY-L3', date: '2026-12-15', principalPaid: 12500000, interestPaid: 2375000, notes: 'Angsuran bulanan ke-6 KMK BCA' }
+    ]
+  },
+  {
+    id: 'FIN-2026-003',
+    sourceType: 'Gadai',
+    lenderName: 'Pegadaian / Lembaga Pembiayaan (Gadai BPKB)',
+    purpose: 'Dana Cepat Talangan Belanja Material Impor Marmer & Hardware',
+    collateral: 'BPKB Kendaraan Operasional Toyota Hilux & Innova',
+    disbursementDate: '2026-09-12',
+    dueDate: '2027-03-12',
+    principalAmount: 85000000,
+    paidPrincipal: 20000000,
+    interestRatePercent: 12.0,
+    totalInterestPaid: 4250000,
+    coaCode: '2-2103',
+    status: 'Active',
+    payments: [
+      { id: 'PAY-L4', date: '2026-11-12', principalPaid: 20000000, interestPaid: 1700000, notes: 'Cicilan pokok & sewa modal gadai bulan ke-2' }
+    ]
+  }
+];
+
+const INITIAL_INVOICES = [
+  {
+    id: 'INV/ARK/2026/09/001',
+    projectId: 'PRJ-2026-001',
+    terminName: 'Termin 1 - Down Payment (DP 30%)',
+    terminPercentage: 30,
+    issueDate: '2026-09-02',
+    dueDate: '2026-09-09',
+    amount: 285000000,
+    paidAmount: 285000000,
+    paidDate: '2026-09-05',
+    paymentMethod: 'Transfer BCA',
+    status: 'Paid',
+    notes: 'DP awal kick-off desain kerja dan belanja material utama.'
+  },
+  {
+    id: 'INV/ARK/2026/10/014',
+    projectId: 'PRJ-2026-001',
+    terminName: 'Termin 2 - Progres Pekerjaan 50% (40%)',
+    terminPercentage: 40,
+    issueDate: '2026-10-25',
+    dueDate: '2026-11-05',
+    amount: 380000000,
+    paidAmount: 380000000,
+    paidDate: '2026-11-02',
+    paymentMethod: 'Transfer BCA',
+    status: 'Paid',
+    notes: 'Penyelesaian kabinet workshop dan instalasi plafon & MEP lapangan.'
+  },
+  {
+    id: 'INV/ARK/2026/12/028',
+    projectId: 'PRJ-2026-001',
+    terminName: 'Termin 3 - Progres Instalasi 80% (20%)',
+    terminPercentage: 20,
+    issueDate: '2026-12-08',
+    dueDate: '2026-12-18',
+    amount: 190000000,
+    paidAmount: 0,
+    paidDate: null,
+    paymentMethod: '-',
+    status: 'Unpaid',
+    notes: 'Tagihan progres instalasi furnitur custom dan finishing HPL/Duco.'
+  },
+  {
+    id: 'INV/ARK/2026/10/019',
+    projectId: 'PRJ-2026-002',
+    terminName: 'Termin 1 - Down Payment (DP 35%)',
+    terminPercentage: 35,
+    issueDate: '2026-10-16',
+    dueDate: '2026-10-23',
+    amount: 472500000,
+    paidAmount: 472500000,
+    paidDate: '2026-10-20',
+    paymentMethod: 'Transfer BCA',
+    status: 'Paid',
+    notes: 'DP kontrak fit-out kantor SCBD.'
+  },
+  {
+    id: 'INV/ARK/2026/12/031',
+    projectId: 'PRJ-2026-002',
+    terminName: 'Termin 2 - Progres 45% (35%)',
+    terminPercentage: 35,
+    issueDate: '2026-12-01',
+    dueDate: '2026-12-12',
+    amount: 472500000,
+    paidAmount: 200000000,
+    paidDate: '2026-12-10',
+    paymentMethod: 'Transfer BCA (Parsial)',
+    status: 'Partial',
+    notes: 'Pembayaran parsial diterima Rp 200jt, sisa Rp 272.5jt menunggu BAST.'
+  },
+  {
+    id: 'INV/ARK/2026/11/025',
+    projectId: 'PRJ-2026-003',
+    terminName: 'Termin 3 - Pelunasan BAST (100%)',
+    terminPercentage: 30,
+    issueDate: '2026-11-28',
+    dueDate: '2026-12-05',
+    amount: 156000000,
+    paidAmount: 156000000,
+    paidDate: '2026-12-03',
+    paymentMethod: 'Transfer BCA',
+    status: 'Paid',
+    notes: 'Pelunasan akhir serah terima proyek Cafe Artisan Roastery.'
+  }
+];
+
+const INITIAL_PETTY_CASH_WALLETS = [
+  { id: 'PC-OFFICE', name: 'Petty Cash Operasional Kantor', projectId: null, holder: 'Clarissa Putri (Finance)', balance: 8450000, limit: 15000000 },
+  { id: 'PC-PRJ-001', name: 'Kas Lapangan - Penthouse Menteng', projectId: 'PRJ-2026-001', holder: 'Rizky Pratama (Admin Lapangan)', balance: 9200000, limit: 15000000 },
+  { id: 'PC-PRJ-002', name: 'Kas Lapangan - Fit-Out SCBD', projectId: 'PRJ-2026-002', holder: 'Dimas Saputra (Admin Lapangan)', balance: 7000000, limit: 20000000 },
+];
+
+const INITIAL_PETTY_CASH_TX = [
+  { id: 'PCT-001', walletId: 'PC-OFFICE', date: '2026-12-11', type: 'Expense', category: 'ATK & Print Gambar Kerja A3', amount: 650000, description: 'Cetak blueprint revisi gambar kerja proyek SCBD', status: 'Approved', requestedBy: 'Admin Studio' },
+  { id: 'PCT-002', walletId: 'PC-PRJ-001', date: '2026-12-12', type: 'Expense', category: 'Konsumsi Lembur Tukang & Langsir', amount: 1250000, description: 'Uang makan lembur 8 tukang instalasi kabinet + kuli angkut lift barang', status: 'Approved', requestedBy: 'Rizky Pratama' },
+  { id: 'PCT-003', walletId: 'PC-PRJ-002', date: '2026-12-13', type: 'Expense', category: 'Material Bantu & Sekrup Lapangan', amount: 875000, description: 'Beli lem kuning Fox, fisher, sekrup gypsum darurat di toko bangunan dekat SCBD', status: 'Pending', requestedBy: 'Dimas Saputra' },
+  { id: 'PCT-004', walletId: 'PC-PRJ-001', date: '2026-12-14', type: 'Topup', category: 'Reimburse Kas Lapangan', amount: 5000000, description: 'Top-up mingguan kas lapangan Penthouse Menteng dari Bank BCA', status: 'Approved', requestedBy: 'Clarissa Putri' },
+];
+
+const INITIAL_POS = [
+  {
+    id: 'PO/ARK/2026/12/041',
+    vendor: 'PT Mitra Jaya Panelindo',
+    projectId: 'PRJ-2026-001',
+    targetType: 'Project',
+    date: '2026-12-01',
+    itemsSummary: 'Multiplek Meranti 18mm (65 lbr), Blockboard 18mm (30 lbr), HPL Taco Woodgrain (45 lbr)',
+    totalAmount: 68500000,
+    deliveryStatus: 'Received',
+    installments: [
+      { id: 'TERM-1', label: 'DP 40% Order Material', dueDate: '2026-12-02', amount: 27400000, status: 'Paid', paidDate: '2026-12-02' },
+      { id: 'TERM-2', label: 'Pelunasan 60% Setelah Kirim', dueDate: '2026-12-16', amount: 41100000, status: 'Unpaid', paidDate: null },
+    ]
+  },
+  {
+    id: 'PO/ARK/2026/12/042',
+    vendor: 'CV Cahaya Elektrik & Lighting',
+    projectId: 'PRJ-2026-002',
+    targetType: 'Project',
+    date: '2026-12-04',
+    itemsSummary: 'LED Strip Warm White 3000K (40 roll), Trafo 12V, Downlight Magnetic Track System',
+    totalAmount: 42000000,
+    deliveryStatus: 'Partial Delivery',
+    installments: [
+      { id: 'TERM-1', label: 'DP 50% Indent Lampu', dueDate: '2026-12-05', amount: 21000000, status: 'Paid', paidDate: '2026-12-05' },
+      { id: 'TERM-2', label: 'Termin 2 (30% Barang Tiba)', dueDate: '2026-12-15', amount: 12600000, status: 'Unpaid', paidDate: null },
+      { id: 'TERM-3', label: 'Retensi 20% Test Commissioning', dueDate: '2026-12-28', amount: 8400000, status: 'Unpaid', paidDate: null },
+    ]
+  },
+  {
+    id: 'PO/ARK/2026/12/043',
+    vendor: 'PT Hardware Furnitur Indonesia',
+    projectId: null,
+    targetType: 'Warehouse Stock',
+    date: '2026-12-09',
+    itemsSummary: 'Engsel Sendok Slowmotion Huben (200 psg), Rel Laci Tandem 45cm (80 psg)',
+    totalAmount: 18400000,
+    deliveryStatus: 'Pending',
+    installments: [
+      { id: 'TERM-1', label: 'DP 30% PO Gudang', dueDate: '2026-12-10', amount: 5520000, status: 'Paid', paidDate: '2026-12-10' },
+      { id: 'TERM-2', label: 'Pelunasan 70% COD Gudang', dueDate: '2026-12-19', amount: 12880000, status: 'Unpaid', paidDate: null },
+    ]
+  }
+];
+
+const INITIAL_INVENTORY = [
+  { id: 'MAT-001', sku: 'PLY-MER-18', name: 'Multiplek Meranti Full Core 18mm (122x244)', category: 'Panel Kayu', unit: 'Lembar', stock: 85, minStock: 30, unitCost: 285000 },
+  { id: 'MAT-002', sku: 'HPL-TAC-01', name: 'HPL Taco TH 002 AA Warm White Doff', category: 'Finishing', unit: 'Lembar', stock: 42, minStock: 25, unitCost: 165000 },
+  { id: 'MAT-003', sku: 'HPL-TAC-WD', name: 'HPL Taco Natural Oak Woodgrain', category: 'Finishing', unit: 'Lembar', stock: 14, minStock: 20, unitCost: 215000 },
+  { id: 'MAT-004', sku: 'HDW-ENG-SM', name: 'Engsel Sendok Slowmotion Lurus Huben', category: 'Aksesoris Hardware', unit: 'Pasang', stock: 160, minStock: 50, unitCost: 24000 },
+  { id: 'MAT-005', sku: 'HDW-REL-45', name: 'Rel Laci Double Track Slowmotion 45cm', category: 'Aksesoris Hardware', unit: 'Pasang', stock: 18, minStock: 25, unitCost: 58000 },
+  { id: 'MAT-006', sku: 'CHM-LEM-10', name: 'Lem Kuning Prima D / Fox Kaleng 10 Kg', category: 'Kimia & Perekat', unit: 'Kaleng', stock: 12, minStock: 8, unitCost: 460000 },
+  { id: 'MAT-007', sku: 'EDG-PVC-22', name: 'Edging PVC 1mm x 22mm White (Roll 100m)', category: 'Finishing', unit: 'Roll', stock: 9, minStock: 10, unitCost: 195000 },
+];
+
+const INITIAL_EMPLOYEE_LOANS = [
+  {
+    id: 'KSB-2026-001',
+    employeeName: 'Agus Setiawan',
+    position: 'Kepala Tukang Workshop',
+    department: 'Produksi',
+    loanDate: '2026-10-01',
+    totalLoan: 12000000,
+    tenorMonths: 6,
+    monthlyInstallment: 2000000,
+    paidInstallments: 3,
+    reason: 'Biaya renovasi rumah & pengobatan keluarga',
+    status: 'Active',
+    history: [
+      { period: 'Oktober 2026', date: '2026-10-28', amount: 2000000, method: 'Potong Gaji Bulanan' },
+      { period: 'November 2026', date: '2026-11-28', amount: 2000000, method: 'Potong Gaji Bulanan' },
+      { period: 'Desember 2026', date: '2026-12-14', amount: 2000000, method: 'Potong Gaji Bulanan' },
+    ]
+  },
+  {
+    id: 'KSB-2026-002',
+    employeeName: 'Nadia Kusuma, S.Ds',
+    position: 'Senior Interior Designer',
+    department: 'Design Studio',
+    loanDate: '2026-11-05',
+    totalLoan: 15000000,
+    tenorMonths: 5,
+    monthlyInstallment: 3000000,
+    paidInstallments: 1,
+    reason: 'Uang muka kendaraan operasional pribadi',
+    status: 'Active',
+    history: [
+      { period: 'November 2026', date: '2026-11-28', amount: 3000000, method: 'Potong Gaji Bulanan' },
+    ]
+  },
+  {
+    id: 'KSB-2026-003',
+    employeeName: 'Rizky Pratama',
+    position: 'Admin Lapangan & Supervisor',
+    department: 'Operasional Proyek',
+    loanDate: '2026-09-10',
+    totalLoan: 4500000,
+    tenorMonths: 3,
+    monthlyInstallment: 1500000,
+    paidInstallments: 3,
+    reason: 'Keperluan pendidikan anak',
+    status: 'Paid Off',
+    history: [
+      { period: 'September 2026', date: '2026-09-28', amount: 1500000, method: 'Potong Gaji Bulanan' },
+      { period: 'Oktober 2026', date: '2026-10-28', amount: 1500000, method: 'Potong Gaji Bulanan' },
+      { period: 'November 2026', date: '2026-11-28', amount: 1500000, method: 'Potong Gaji Bulanan' },
+    ]
+  }
+];
+
+const INITIAL_JOURNALS = [
+  {
+    id: 'JRN-2026-1201',
+    date: '2026-12-02',
+    ref: 'PO/ARK/2026/12/041',
+    description: 'Pembayaran DP 40% PO Material Multiplek PT Mitra Jaya Panelindo',
+    source: 'PO Module',
+    lines: [
+      { accountCode: '5-1001', accountName: 'HPP - Material Utama (Multiplek, Kayu, Besi)', debit: 27400000, credit: 0 },
+      { accountCode: '1-1002', accountName: 'Bank BCA Operasional (604-088-9921)', debit: 0, credit: 27400000 },
+    ]
+  },
+  {
+    id: 'JRN-2026-1202',
+    date: '2026-12-03',
+    ref: 'INV/ARK/2026/11/025',
+    description: 'Penerimaan Pelunasan Termin 3 Cafe Artisan Roastery BSD',
+    source: 'Invoice Module',
+    lines: [
+      { accountCode: '1-1002', accountName: 'Bank BCA Operasional (604-088-9921)', debit: 156000000, credit: 0 },
+      { accountCode: '1-1201', accountName: 'Piutang Usaha Proyek (Termin)', debit: 0, credit: 156000000 },
+    ]
+  },
+  {
+    id: 'JRN-2026-1203',
+    date: '2026-12-05',
+    ref: 'PO/ARK/2026/12/042',
+    description: 'Pembayaran DP 50% PO Lampu LED CV Cahaya Elektrik',
+    source: 'PO Module',
+    lines: [
+      { accountCode: '5-1003', accountName: 'HPP - Upah Tukang & Subkontraktor MEP', debit: 21000000, credit: 0 },
+      { accountCode: '1-1002', accountName: 'Bank BCA Operasional (604-088-9921)', debit: 0, credit: 21000000 },
+    ]
+  },
+  {
+    id: 'JRN-2026-1204',
+    date: '2026-12-10',
+    ref: 'INV/ARK/2026/12/031',
+    description: 'Penerimaan Parsial Termin 2 PT Nusantara Digital SCBD',
+    source: 'Invoice Module',
+    lines: [
+      { accountCode: '1-1002', accountName: 'Bank BCA Operasional (604-088-9921)', debit: 200000000, credit: 0 },
+      { accountCode: '1-1201', accountName: 'Piutang Usaha Proyek (Termin)', debit: 0, credit: 200000000 },
+    ]
+  },
+  {
+    id: 'JRN-2026-1205',
+    date: '2026-12-14',
+    ref: 'PCT-004',
+    description: 'Top-up Petty Cash Lapangan Penthouse Menteng',
+    source: 'Petty Cash Module',
+    lines: [
+      { accountCode: '1-1004', accountName: 'Petty Cash Lapangan Proyek', debit: 5000000, credit: 0 },
+      { accountCode: '1-1002', accountName: 'Bank BCA Operasional (604-088-9921)', debit: 0, credit: 5000000 },
+    ]
+  }
+];
+
+const INITIAL_BANK_STATEMENTS = [
+  { id: 'BNK-01', date: '2026-12-02', description: 'TRSF E-BANKING DB 02/12 PT MITRA JAYA PANELINDO', type: 'DB', amount: 27400000, status: 'Unmatched', matchedJournalId: null },
+  { id: 'BNK-02', date: '2026-12-03', description: 'TRSF E-BANKING CR 03/12 CV KOPI NUSANTARA JAYA', type: 'CR', amount: 156000000, status: 'Unmatched', matchedJournalId: null },
+  { id: 'BNK-03', date: '2026-12-05', description: 'TRSF E-BANKING DB 05/12 CV CAHAYA ELEKTRIK', type: 'DB', amount: 21000000, status: 'Unmatched', matchedJournalId: null },
+  { id: 'BNK-04', date: '2026-12-10', description: 'LLG-CR PT NUSANTARA DIGITAL INDONESIA', type: 'CR', amount: 200000000, status: 'Unmatched', matchedJournalId: null },
+  { id: 'BNK-05', date: '2026-12-14', description: 'TRSF KE RIZKY PRATAMA TOPUP KAS LAPANGAN', type: 'DB', amount: 5000000, status: 'Unmatched', matchedJournalId: null },
+  { id: 'BNK-06', date: '2026-12-14', description: 'BIAYA ADM BULANAN & BUNGA GIRO BCA', type: 'DB', amount: 35000, status: 'Unmatched', matchedJournalId: null },
+];
+
+const SUPABASE_SQL_SCHEMA = `-- ============================================================================
+-- SKEMA DATABASE SUPABASE (POSTGRESQL) - ARAE CORE INTERIOR ERP & FINANCE
+-- Jalankan script ini di Supabase SQL Editor untuk kesiapan produksi Cloud
+-- ============================================================================
+
+-- 1. Tabel Roles & Hak Akses Dinamis (RBAC)
+CREATE TABLE public.app_roles (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  description TEXT,
+  permissions JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 2. Chart of Accounts (COA)
+CREATE TABLE public.chart_of_accounts (
+  code TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  category TEXT NOT NULL CHECK (category IN ('Aset', 'Liabilitas', 'Ekuitas', 'Pendapatan', 'HPP', 'Beban Operasional')),
+  sub_category TEXT,
+  normal_balance TEXT CHECK (normal_balance IN ('Debit', 'Kredit')),
+  balance NUMERIC(18,2) DEFAULT 0,
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 2B. Client List & Database Pelanggan
+CREATE TABLE public.clients (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  pic_name TEXT,
+  category TEXT DEFAULT 'Residential',
+  phone TEXT,
+  email TEXT,
+  npwp TEXT,
+  address TEXT,
+  notes TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 3. Proyek Interior & RAB Kategori
+CREATE TABLE public.projects (
+  id TEXT PRIMARY KEY,
+  client_id TEXT REFERENCES public.clients(id) ON DELETE SET NULL,
+  name TEXT NOT NULL,
+  client_name TEXT NOT NULL,
+  client_address TEXT,
+  contract_value NUMERIC(18,2) NOT NULL DEFAULT 0,
+  start_date DATE,
+  end_date DATE,
+  progress INTEGER DEFAULT 0,
+  status TEXT DEFAULT 'In Progress',
+  site_admin TEXT,
+  rab_categories JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 3B. SPK Vendor & Subkontraktor
+CREATE TABLE public.spk_vendors (
+  id TEXT PRIMARY KEY,
+  project_id TEXT REFERENCES public.projects(id) ON DELETE CASCADE,
+  vendor_name TEXT NOT NULL,
+  vendor_pic TEXT,
+  vendor_address TEXT,
+  work_title TEXT NOT NULL,
+  scope_of_work TEXT,
+  contract_value NUMERIC(18,2) NOT NULL DEFAULT 0,
+  retention_percent NUMERIC(5,2) DEFAULT 5,
+  start_date DATE,
+  end_date DATE,
+  status TEXT DEFAULT 'Active',
+  terms JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 4. Invoice Termin & History Pembayaran Kontrak
+CREATE TABLE public.invoices (
+  id TEXT PRIMARY KEY,
+  project_id TEXT REFERENCES public.projects(id) ON DELETE CASCADE,
+  termin_name TEXT NOT NULL,
+  termin_percentage NUMERIC(5,2),
+  issue_date DATE NOT NULL,
+  due_date DATE NOT NULL,
+  amount NUMERIC(18,2) NOT NULL,
+  paid_amount NUMERIC(18,2) DEFAULT 0,
+  paid_date DATE,
+  payment_method TEXT,
+  status TEXT DEFAULT 'Unpaid',
+  notes TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 5. Petty Cash Wallets & Transaksi (Kantor & Multi-Proyek)
+CREATE TABLE public.petty_cash_wallets (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  project_id TEXT REFERENCES public.projects(id) ON DELETE SET NULL,
+  holder TEXT NOT NULL,
+  balance NUMERIC(18,2) DEFAULT 0,
+  wallet_limit NUMERIC(18,2) DEFAULT 0
+);
+
+CREATE TABLE public.petty_cash_transactions (
+  id TEXT PRIMARY KEY,
+  wallet_id TEXT REFERENCES public.petty_cash_wallets(id) ON DELETE CASCADE,
+  tx_date DATE NOT NULL,
+  tx_type TEXT CHECK (tx_type IN ('Expense', 'Topup')),
+  category TEXT NOT NULL,
+  amount NUMERIC(18,2) NOT NULL,
+  description TEXT,
+  status TEXT DEFAULT 'Pending',
+  requested_by TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 6. Purchase Order & Pembayaran Termin Vendor
+CREATE TABLE public.purchase_orders (
+  id TEXT PRIMARY KEY,
+  vendor TEXT NOT NULL,
+  project_id TEXT REFERENCES public.projects(id) ON DELETE SET NULL,
+  target_type TEXT DEFAULT 'Project',
+  po_date DATE NOT NULL,
+  items_summary TEXT,
+  total_amount NUMERIC(18,2) NOT NULL,
+  delivery_status TEXT DEFAULT 'Pending',
+  installments JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 7. Stok Gudang Material
+CREATE TABLE public.inventory_items (
+  id TEXT PRIMARY KEY,
+  sku TEXT UNIQUE NOT NULL,
+  name TEXT NOT NULL,
+  category TEXT,
+  unit TEXT,
+  stock NUMERIC(12,2) DEFAULT 0,
+  min_stock NUMERIC(12,2) DEFAULT 0,
+  unit_cost NUMERIC(18,2) DEFAULT 0
+);
+
+-- 8. Kasbon / Hutang Karyawan
+CREATE TABLE public.employee_loans (
+  id TEXT PRIMARY KEY,
+  employee_name TEXT NOT NULL,
+  position TEXT,
+  department TEXT,
+  loan_date DATE NOT NULL,
+  total_loan NUMERIC(18,2) NOT NULL,
+  tenor_months INTEGER NOT NULL,
+  monthly_installment NUMERIC(18,2) NOT NULL,
+  paid_installments INTEGER DEFAULT 0,
+  reason TEXT,
+  status TEXT DEFAULT 'Active',
+  history JSONB NOT NULL DEFAULT '[]'::jsonb
+);
+
+-- 8B. Pinjaman & Pendanaan Perusahaan (Owner, Bank, Gadai)
+CREATE TABLE public.company_loans (
+  id TEXT PRIMARY KEY,
+  source_type TEXT CHECK (source_type IN ('Owner', 'Bank', 'Gadai')),
+  lender_name TEXT NOT NULL,
+  purpose TEXT,
+  collateral TEXT,
+  disbursement_date DATE,
+  due_date DATE,
+  principal_amount NUMERIC(18,2) NOT NULL,
+  paid_principal NUMERIC(18,2) DEFAULT 0,
+  interest_rate_percent NUMERIC(5,2) DEFAULT 0,
+  total_interest_paid NUMERIC(18,2) DEFAULT 0,
+  coa_code TEXT,
+  status TEXT DEFAULT 'Active',
+  payments JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 9. Jurnal Umum & Rekonsiliasi Mutasi Bank
+CREATE TABLE public.journal_entries (
+  id TEXT PRIMARY KEY,
+  entry_date DATE NOT NULL,
+  ref_code TEXT,
+  description TEXT NOT NULL,
+  source_module TEXT,
+  lines JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE public.bank_statements (
+  id TEXT PRIMARY KEY,
+  tx_date DATE NOT NULL,
+  description TEXT NOT NULL,
+  tx_type TEXT CHECK (tx_type IN ('DB', 'CR')),
+  amount NUMERIC(18,2) NOT NULL,
+  status TEXT DEFAULT 'Unmatched',
+  matched_journal_id TEXT REFERENCES public.journal_entries(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+`;
+
+// ============================================================================
+// MAIN APPLICATION SHELL (ARAE CORE - INTERIOR DESIGN & BUILD FINANCE ERP)
+// ============================================================================
+
+export default function App() {
+  // Navigation & UI State
+  const [activeTab, setActiveTab] = useState('dashboard');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState(null);
+  const [showCloudModal, setShowCloudModal] = useState(false);
+
+  // Studio UI Theme Switcher State
+  const [uiTheme, setUiTheme] = useState(() => {
+    try {
+      return localStorage.getItem('arae_core_theme') || 'alabaster';
+    } catch (_) {
+      return 'alabaster';
+    }
+  });
+
+  const handleThemeChange = (nextTheme) => {
+    setUiTheme(nextTheme);
+    try {
+      localStorage.setItem('arae_core_theme', nextTheme);
+    } catch (_) {
+      // Ignore storage restrictions
+    }
+    const labels = {
+      alabaster: 'Warm Alabaster (Minimalis Terang)',
+      blueprint: 'Architectural Blueprint (Crisp White & Navy)',
+      obsidian: 'Dark Studio Obsidian (Elegant Dark Mode)',
+      nordic: 'Nordic Sage & Sand (Soft Earthy)'
+    };
+    showToast(`Tema tampilan diubah ke: ${labels[nextTheme]}`);
+  };
+
+  const THEME_CONFIG = {
+    alabaster: {
+      label: 'Warm Alabaster',
+      dot: 'bg-[#E6C79C]',
+      shellBg: 'bg-[#FAF9F6] text-stone-800',
+      sidebarBg: 'bg-white text-stone-700 border-stone-200/80',
+      sidebarSubBg: 'bg-stone-50/60 border-stone-100',
+      brandBadge: 'bg-stone-900 text-[#E6C79C]',
+      brandText: 'text-stone-900',
+      navActive: 'bg-stone-900 text-white font-medium shadow-sm',
+      navActiveIcon: 'text-[#E6C79C]',
+      navIdle: 'text-stone-600 hover:bg-stone-100/80 hover:text-stone-900',
+      headerBg: 'bg-white/90 border-stone-200/80',
+      headerTitle: 'text-stone-900',
+      headerSub: 'text-stone-400',
+      controlBg: 'bg-stone-50 border-stone-200/90 text-stone-900',
+    },
+    blueprint: {
+      label: 'Architectural Blueprint',
+      dot: 'bg-blue-600',
+      shellBg: 'bg-[#F4F7FA] text-slate-800',
+      sidebarBg: 'bg-[#0F1E36] text-slate-200 border-slate-800',
+      sidebarSubBg: 'bg-slate-900/60 border-slate-800',
+      brandBadge: 'bg-blue-500 text-white',
+      brandText: 'text-white',
+      navActive: 'bg-blue-600 text-white font-medium shadow-sm',
+      navActiveIcon: 'text-white',
+      navIdle: 'text-slate-300 hover:bg-slate-800/80 hover:text-white',
+      headerBg: 'bg-white/95 border-slate-200',
+      headerTitle: 'text-[#0F1E36]',
+      headerSub: 'text-slate-400',
+      controlBg: 'bg-slate-50 border-slate-200 text-slate-900',
+    },
+    obsidian: {
+      label: 'Dark Studio Obsidian',
+      dot: 'bg-amber-400',
+      shellBg: 'bg-[#111113] text-zinc-200',
+      sidebarBg: 'bg-[#18181B] text-zinc-300 border-zinc-800',
+      sidebarSubBg: 'bg-zinc-900/90 border-zinc-800',
+      brandBadge: 'bg-[#D4AF37] text-zinc-950',
+      brandText: 'text-zinc-100',
+      navActive: 'bg-zinc-800 text-[#F3D999] font-medium border border-zinc-700/80 shadow-sm',
+      navActiveIcon: 'text-[#F3D999]',
+      navIdle: 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-100',
+      headerBg: 'bg-[#18181B]/90 border-zinc-800',
+      headerTitle: 'text-zinc-100',
+      headerSub: 'text-zinc-500',
+      controlBg: 'bg-zinc-900 border-zinc-700 text-zinc-100',
+    },
+    nordic: {
+      label: 'Nordic Sage & Sand',
+      dot: 'bg-[#4A6B5D]',
+      shellBg: 'bg-[#F3F1EC] text-stone-800',
+      sidebarBg: 'bg-[#EAE6DD] text-stone-700 border-[#DCD6C8]',
+      sidebarSubBg: 'bg-[#E2DDD2] border-[#D5CEBF]',
+      brandBadge: 'bg-[#2F483E] text-[#E6E2D6]',
+      brandText: 'text-[#23372F]',
+      navActive: 'bg-[#2F483E] text-white font-medium shadow-sm',
+      navActiveIcon: 'text-[#C8D9CE]',
+      navIdle: 'text-stone-700 hover:bg-[#DFD9CC] hover:text-[#23372F]',
+      headerBg: 'bg-[#F7F5F0]/90 border-[#DCD6C8]',
+      headerTitle: 'text-[#23372F]',
+      headerSub: 'text-stone-500',
+      controlBg: 'bg-[#EAE6DD] border-[#D5CEBF] text-[#23372F]',
+    }
+  };
+
+  const activeTheme = THEME_CONFIG[uiTheme] || THEME_CONFIG.alabaster;
+
+  // Supabase Connection Config State (Aman untuk ES2015 & Vercel Env)
+  const getSafeEnv = (key) => {
+    try {
+      if (typeof window !== 'undefined' && window.__ENV__ && window.__ENV__[key]) {
+        return window.__ENV__[key];
+      }
+      if (typeof process !== 'undefined' && process.env && process.env[key]) {
+        return process.env[key];
+      }
+    } catch (_) {
+      // Ignore if environment object is unavailable
+    }
+    return '';
+  };
+
+  const envSupabaseUrl = getSafeEnv('VITE_SUPABASE_URL') || getSafeEnv('NEXT_PUBLIC_SUPABASE_URL');
+  const envSupabaseKey = getSafeEnv('VITE_SUPABASE_ANON_KEY') || getSafeEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY');
+
+  const [supabaseConfig, setSupabaseConfig] = useState({
+    url: envSupabaseUrl || '',
+    anonKey: envSupabaseKey || '',
+    isConnected: Boolean(envSupabaseUrl && envSupabaseKey),
+    mode: envSupabaseUrl && envSupabaseKey ? 'Supabase Cloud Live' : 'Demo / Offline Mode'
+  });
+
+  // RBAC State (Customizable Roles & Permissions)
+  const [roles, setRoles] = useState(INITIAL_ROLES);
+  const [currentRoleId, setCurrentRoleId] = useState('direksi');
+
+  // Core ERP & Financial States
+  const [coa, setCoa] = useState(INITIAL_COA);
+  const [clients, setClients] = useState(INITIAL_CLIENTS);
+  const [projects, setProjects] = useState(INITIAL_PROJECTS);
+  const [invoices, setInvoices] = useState(INITIAL_INVOICES);
+  const [spks, setSpks] = useState(INITIAL_SPKS);
+  const [companyLoans, setCompanyLoans] = useState(INITIAL_COMPANY_LOANS);
+  const [pcWallets, setPcWallets] = useState(INITIAL_PETTY_CASH_WALLETS);
+  const [pcTransactions, setPcTransactions] = useState(INITIAL_PETTY_CASH_TX);
+  const [purchaseOrders, setPurchaseOrders] = useState(INITIAL_POS);
+  const [inventory, setInventory] = useState(INITIAL_INVENTORY);
+  const [employeeLoans, setEmployeeLoans] = useState(INITIAL_EMPLOYEE_LOANS);
+  const [journals, setJournals] = useState(INITIAL_JOURNALS);
+  const [bankStatements, setBankStatements] = useState(INITIAL_BANK_STATEMENTS);
+
+  // Print Modal State for A4 Invoice, Kwitansi & SPK Vendor
+  const [printPreviewData, setPrintPreviewData] = useState(null); // { type: 'invoice' | 'kwitansi' | 'spk', invoice?, spk? }
+
+  // Notification Helper (Replaces alert/confirm)
+  const showToast = (msg, type = 'success') => {
+    setToastMessage({ msg, type });
+    setTimeout(() => setToastMessage(null), 4000);
+  };
+
+  // Current Active Role Object & Permission Checker
+  const currentRole = useMemo(() => {
+    return roles.find(r => r.id === currentRoleId) || roles[0];
+  }, [roles, currentRoleId]);
+
+  const can = (moduleId, action = 'view') => {
+    return Boolean(currentRole?.permissions?.[moduleId]?.[action]);
+  };
+
+  // Auto-redirect if user switches role to one without access to current tab
+  useEffect(() => {
+    if (!can(activeTab, 'view')) {
+      const firstAllowed = MODULES_LIST.find(m => can(m.id, 'view'));
+      if (firstAllowed) setActiveTab(firstAllowed.id);
+    }
+  }, [currentRoleId, roles]);
+
+  // Helper to append automated Journal Entry + Update COA Balances
+  const recordJournalEntry = ({ date, ref, description, source, lines }) => {
+    const newEntry = {
+      id: `JRN-2026-${Math.floor(1300 + Math.random() * 899)}`,
+      date: date || new Date().toISOString().split('T')[0],
+      ref,
+      description,
+      source,
+      lines
+    };
+    setJournals(prev => [newEntry, ...prev]);
+
+    setCoa(prevCoa => prevCoa.map(acc => {
+      const matchingLines = lines.filter(l => l.accountCode === acc.code);
+      if (matchingLines.length === 0) return acc;
+      let delta = 0;
+      matchingLines.forEach(l => {
+        if (acc.normalBalance === 'Debit') {
+          delta += (Number(l.debit) || 0) - (Number(l.credit) || 0);
+        } else {
+          delta += (Number(l.credit) || 0) - (Number(l.debit) || 0);
+        }
+      });
+      return { ...acc, balance: acc.balance + delta };
+    }));
+  };
+
+  // Aggregated Financial KPIs
+  const kpis = useMemo(() => {
+    const totalContract = projects.reduce((s, p) => s + p.contractValue, 0);
+    const totalInvoiced = invoices.reduce((s, i) => s + i.amount, 0);
+    const totalCollected = invoices.reduce((s, i) => s + i.paidAmount, 0);
+    const totalReceivable = totalInvoiced - totalCollected;
+    const totalRevenueCOA = coa
+      .filter(c => c.category === 'Pendapatan')
+      .reduce((s, c) => s + c.balance, 0);
+    const totalCostCOA = coa
+      .filter(c => c.category === 'HPP' || c.category === 'Beban Operasional')
+      .reduce((s, c) => s + c.balance, 0);
+    const bankBalance = coa.find(c => c.code === '1-1002')?.balance || 0;
+    const totalPettyCash = pcWallets.reduce((s, w) => s + w.balance, 0);
+    const vendorPayable = purchaseOrders.reduce((sum, po) => {
+      const unpaid = po.installments.filter(t => t.status !== 'Paid').reduce((a, b) => a + b.amount, 0);
+      return sum + unpaid;
+    }, 0) + spks.reduce((sum, spk) => {
+      const unpaidSpk = spk.terms.filter(t => t.status !== 'Paid').reduce((a, b) => a + b.amount, 0);
+      return sum + unpaidSpk;
+    }, 0);
+    const employeeReceivable = employeeLoans.reduce((sum, l) => {
+      const paid = l.paidInstallments * l.monthlyInstallment;
+      return sum + Math.max(0, l.totalLoan - paid);
+    }, 0);
+    const companyDebtRemaining = companyLoans.reduce((sum, l) => {
+      return sum + Math.max(0, l.principalAmount - l.paidPrincipal);
+    }, 0);
+
+    return {
+      totalContract,
+      totalInvoiced,
+      totalCollected,
+      totalReceivable,
+      totalRevenueCOA,
+      totalCostCOA,
+      bankBalance,
+      totalPettyCash,
+      vendorPayable,
+      employeeReceivable,
+      companyDebtRemaining
+    };
+  }, [projects, invoices, coa, pcWallets, purchaseOrders, spks, employeeLoans, companyLoans]);
+
+  // Menu Items filtered by active role permissions
+  const navItems = [
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'clients', label: 'Client List', icon: Building },
+    { id: 'projects', label: 'Proyek & RAB', icon: FolderKanban },
+    { id: 'invoices', label: 'Invoice & Termin', icon: Receipt },
+    { id: 'spk', label: 'SPK Vendor', icon: FileSignature },
+    { id: 'po', label: 'Purchase Order', icon: ShoppingCart },
+    { id: 'petty_cash', label: 'Petty Cash', icon: Wallet },
+    { id: 'inventory', label: 'Stok Gudang', icon: Package },
+    { id: 'company_loans', label: 'Pinjaman Perusahaan', icon: HandCoins },
+    { id: 'hr_loans', label: 'Kasbon Karyawan', icon: Users },
+    { id: 'accounting', label: 'COA, Jurnal & Bank', icon: BookOpen },
+    { id: 'reports', label: 'Laporan & SPT 1771', icon: BarChart3 },
+    { id: 'rbac', label: 'Role & Hak Akses', icon: ShieldCheck },
+  ].filter(item => can(item.id, 'view'));
+
+  return (
+    <div className={`min-h-screen ${activeTheme.shellBg} theme-${uiTheme} flex flex-col md:flex-row font-sans antialiased transition-colors duration-200 selection:bg-stone-900 selection:text-white`}>
+      {/* PRINT STYLES & THEME SURFACE OVERRIDES */}
+      <style>{`
+        /* Dark Studio Obsidian Surface Adaptation */
+        .theme-obsidian .bg-white {
+          background-color: #18181B !important;
+          color: #F4F4F5 !important;
+        }
+        .theme-obsidian .bg-slate-50,
+        .theme-obsidian .bg-slate-50\\/60,
+        .theme-obsidian .bg-slate-50\\/70,
+        .theme-obsidian .bg-slate-50\\/80,
+        .theme-obsidian .bg-stone-50,
+        .theme-obsidian .bg-stone-50\\/40,
+        .theme-obsidian .bg-stone-50\\/60,
+        .theme-obsidian .bg-stone-50\\/70,
+        .theme-obsidian .bg-slate-100,
+        .theme-obsidian .bg-stone-100 {
+          background-color: #202024 !important;
+        }
+        .theme-obsidian .hover\\:bg-slate-50:hover,
+        .theme-obsidian .hover\\:bg-slate-50\\/60:hover,
+        .theme-obsidian .hover\\:bg-slate-50\\/80:hover,
+        .theme-obsidian .hover\\:bg-stone-50:hover,
+        .theme-obsidian .hover\\:bg-slate-100:hover {
+          background-color: #27272A !important;
+        }
+        .theme-obsidian .border-slate-200,
+        .theme-obsidian .border-slate-100,
+        .theme-obsidian .border-stone-200,
+        .theme-obsidian .border-stone-200\\/80,
+        .theme-obsidian .border-stone-200\\/70,
+        .theme-obsidian .border-stone-100 {
+          border-color: #2E2E34 !important;
+        }
+        .theme-obsidian .text-slate-900,
+        .theme-obsidian .text-stone-900,
+        .theme-obsidian .text-slate-800,
+        .theme-obsidian .text-stone-800 {
+          color: #F4F4F5 !important;
+        }
+        .theme-obsidian .text-slate-700,
+        .theme-obsidian .text-stone-700,
+        .theme-obsidian .text-slate-600,
+        .theme-obsidian .text-stone-600 {
+          color: #D4D4D8 !important;
+        }
+        .theme-obsidian .text-slate-500,
+        .theme-obsidian .text-stone-500,
+        .theme-obsidian .text-slate-400,
+        .theme-obsidian .text-stone-400 {
+          color: #A1A1AA !important;
+        }
+        .theme-obsidian .text-emerald-700 {
+          color: #34D399 !important;
+        }
+        .theme-obsidian .text-rose-600,
+        .theme-obsidian .text-rose-700 {
+          color: #FB7185 !important;
+        }
+        .theme-obsidian .text-blue-700 {
+          color: #60A5FA !important;
+        }
+        .theme-obsidian input,
+        .theme-obsidian select,
+        .theme-obsidian textarea {
+          background-color: #121215 !important;
+          color: #F4F4F5 !important;
+          border-color: #3F3F46 !important;
+        }
+        .theme-obsidian header select {
+          background-color: transparent !important;
+          color: #F4F4F5 !important;
+        }
+        .theme-obsidian option {
+          background-color: #18181B !important;
+          color: #F4F4F5 !important;
+        }
+        /* Keep Printable A4 Document Always Crisp White Paper */
+        .theme-obsidian #a4-print-area,
+        .theme-obsidian #a4-print-area .bg-white {
+          background-color: #FFFFFF !important;
+          color: #0F172A !important;
+        }
+        .theme-obsidian #a4-print-area .text-slate-900,
+        .theme-obsidian #a4-print-area .text-slate-800,
+        .theme-obsidian #a4-print-area .text-slate-700,
+        .theme-obsidian #a4-print-area .text-slate-600 {
+          color: #0F172A !important;
+        }
+
+        /* Architectural Blueprint Subtle Grid Canvas */
+        .theme-blueprint main {
+          background-image: radial-gradient(#CBD5E1 0.75px, transparent 0.75px);
+          background-size: 20px 20px;
+        }
+
+        /* Nordic Sage & Sand Warm Card Tint */
+        .theme-nordic .bg-white {
+          background-color: #FAF8F4 !important;
+        }
+
+        @media print {
+          body * {
+            visibility: hidden;
+          }
+          #a4-print-area, #a4-print-area * {
+            visibility: visible;
+          }
+          #a4-print-area {
+            position: fixed;
+            left: 0;
+            top: 0;
+            width: 210mm;
+            min-height: 297mm;
+            padding: 14mm;
+            margin: 0;
+            background: white !important;
+            box-shadow: none !important;
+            z-index: 99999;
+          }
+          .no-print {
+            display: none !important;
+          }
+        }
+      `}</style>
+
+      {/* TOAST NOTIFICATION */}
+      {toastMessage && (
+        <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2.5 bg-stone-900 text-white px-4 py-3 rounded-xl shadow-xl border border-stone-700 text-xs sm:text-sm animate-bounce">
+          <CheckCircle2 className={`w-4 h-4 shrink-0 ${toastMessage.type === 'error' ? 'text-rose-400' : 'text-emerald-400'}`} />
+          <span>{toastMessage.msg}</span>
+        </div>
+      )}
+
+      {/* SIDEBAR NAVIGATION (DYNAMIC STUDIO THEME) */}
+      <aside className={`hidden md:flex md:w-64 md:flex-col ${activeTheme.sidebarBg} border-r shrink-0 transition-colors duration-200`}>
+        <div className="px-6 py-5 border-b border-current/10 flex items-center gap-3">
+          <div className={`w-9 h-9 rounded-lg ${activeTheme.brandBadge} flex items-center justify-center font-semibold tracking-wider text-sm shadow-sm`}>
+            AC
+          </div>
+          <div>
+            <h1 className={`font-semibold ${activeTheme.brandText} tracking-wide text-sm leading-tight`}>ARAE CORE</h1>
+            <p className="text-[11px] opacity-60 tracking-tight">Interior Design & Build</p>
+          </div>
+        </div>
+
+        <div className={`px-6 py-3.5 border-b ${activeTheme.sidebarSubBg}`}>
+          <div className="text-[10px] uppercase tracking-widest opacity-50 font-semibold mb-0.5">Entitas Bisnis</div>
+          <div className="text-xs font-medium truncate">{COMPANY_PROFILE.name}</div>
+        </div>
+
+        <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => setActiveTab(item.id)}
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-[13px] transition-all ${
+                  isActive ? activeTheme.navActive : activeTheme.navIdle
+                }`}
+              >
+                <Icon className={`w-4 h-4 shrink-0 ${isActive ? activeTheme.navActiveIcon : 'opacity-60'}`} />
+                <span className="truncate">{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="p-4 border-t border-current/10">
+          <button
+            onClick={() => setShowCloudModal(true)}
+            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-xs transition ${activeTheme.controlBg}`}
+          >
+            <div className="flex items-center gap-2.5">
+              <Database className="w-4 h-4 opacity-80" />
+              <div className="text-left">
+                <div className="font-medium">Supabase & Vercel</div>
+                <div className="text-[10px] text-emerald-600 font-medium">{supabaseConfig.mode}</div>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 opacity-50" />
+          </button>
+        </div>
+      </aside>
+
+      {/* MAIN CONTENT SHELL */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* TOP HEADER BAR WITH THEME SWITCHER & DYNAMIC ROLE SWITCHER */}
+        <header className={`${activeTheme.headerBg} backdrop-blur-md border-b px-4 sm:px-8 py-3.5 flex flex-wrap items-center justify-between gap-2.5 sticky top-0 z-30 transition-colors duration-200`}>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              className={`md:hidden p-2 rounded-lg border shrink-0 ${activeTheme.controlBg}`}
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            <div className="min-w-0">
+              <h2 className={`text-sm sm:text-lg font-semibold tracking-tight truncate ${activeTheme.headerTitle}`}>
+                {MODULES_LIST.find(m => m.id === activeTab)?.label || 'Dashboard'}
+              </h2>
+              <p className={`text-xs ${activeTheme.headerSub} hidden sm:block`}>
+                ARAE CORE • Sistem Keuangan Terintegrasi 2026
+              </p>
+            </div>
+          </div>
+
+          {/* THEME SWITCHER, ROLE SIMULATION SWITCHER & DB STATUS */}
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+            {/* THEME SWITCHER SELECTOR */}
+            <div className={`flex items-center gap-1.5 sm:gap-2 border rounded-lg px-2 sm:px-2.5 py-1.5 ${activeTheme.controlBg}`} title="Ganti Tema Tampilan UI">
+              <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${activeTheme.dot}`}></span>
+              <Palette className="w-3.5 h-3.5 opacity-70 hidden sm:inline shrink-0" />
+              <select
+                value={uiTheme}
+                onChange={(e) => handleThemeChange(e.target.value)}
+                aria-label="Pilih Tema Tampilan"
+                className="bg-transparent text-[11px] sm:text-xs font-medium focus:outline-none cursor-pointer max-w-[110px] sm:max-w-none truncate"
+              >
+                <option value="alabaster">Warm Alabaster</option>
+                <option value="blueprint">Architectural Blueprint</option>
+                <option value="obsidian">Dark Studio Obsidian</option>
+                <option value="nordic">Nordic Sage & Sand</option>
+              </select>
+            </div>
+
+            <button
+              onClick={() => setShowCloudModal(true)}
+              className={`hidden xl:flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition ${activeTheme.controlBg}`}
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+              <span>{supabaseConfig.isConnected ? 'Supabase Live' : 'Cloud SQL Ready'}</span>
+            </button>
+
+            <div className={`flex items-center gap-1.5 sm:gap-2 border rounded-lg px-2 sm:px-2.5 py-1.5 ${activeTheme.controlBg}`}>
+              <ShieldCheck className="w-3.5 h-3.5 opacity-70 shrink-0" />
+              <span className="text-xs opacity-60 hidden md:inline">Role:</span>
+              <select
+                value={currentRoleId}
+                onChange={(e) => {
+                  setCurrentRoleId(e.target.value);
+                  const rName = roles.find(r => r.id === e.target.value)?.name;
+                  showToast(`Beralih hak akses ke role: ${rName}`);
+                }}
+                className="bg-transparent text-[11px] sm:text-xs font-medium focus:outline-none cursor-pointer max-w-[85px] sm:max-w-none truncate"
+              >
+                {roles.map(r => (
+                  <option key={r.id} value={r.id}>{r.name}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </header>
+
+        {/* MOBILE DRAWER MENU */}
+        {mobileMenuOpen && (
+          <div className={`md:hidden ${activeTheme.sidebarBg} p-4 space-y-1 border-b shadow-sm`}>
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => {
+                    setActiveTab(item.id);
+                    setMobileMenuOpen(false);
+                  }}
+                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm ${
+                    activeTab === item.id ? activeTheme.navActive : activeTheme.navIdle
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* DYNAMIC MODULE WORKSPACE */}
+        <main className="flex-1 p-5 sm:p-8 max-w-7xl w-full mx-auto space-y-7">
+          {activeTab === 'dashboard' && (
+            <DashboardModule
+              kpis={kpis}
+              projects={projects}
+              invoices={invoices}
+              pcWallets={pcWallets}
+              purchaseOrders={purchaseOrders}
+              inventory={inventory}
+              companyLoans={companyLoans}
+              employeeLoans={employeeLoans}
+              onNavigate={setActiveTab}
+            />
+          )}
+
+          {activeTab === 'clients' && (
+            <ClientsModule
+              clients={clients}
+              setClients={setClients}
+              projects={projects}
+              canCreate={can('clients', 'create')}
+              canEdit={can('clients', 'edit')}
+              canDelete={can('clients', 'delete')}
+              showToast={showToast}
+            />
+          )}
+
+          {activeTab === 'projects' && (
+            <ProjectsModule
+              projects={projects}
+              setProjects={setProjects}
+              clients={clients}
+              canCreate={can('projects', 'create')}
+              canEdit={can('projects', 'edit')}
+              canDelete={can('projects', 'delete')}
+              showToast={showToast}
+            />
+          )}
+
+          {activeTab === 'invoices' && (
+            <InvoicesModule
+              invoices={invoices}
+              setInvoices={setInvoices}
+              projects={projects}
+              canCreate={can('invoices', 'create')}
+              canApprove={can('invoices', 'approve')}
+              recordJournalEntry={recordJournalEntry}
+              onOpenPrint={(type, invoice) => setPrintPreviewData({ type, invoice })}
+              showToast={showToast}
+            />
+          )}
+
+          {activeTab === 'spk' && (
+            <SpkVendorModule
+              spks={spks}
+              setSpks={setSpks}
+              projects={projects}
+              setProjects={setProjects}
+              canCreate={can('spk', 'create')}
+              canApprove={can('spk', 'approve')}
+              recordJournalEntry={recordJournalEntry}
+              onPrintSpk={(spk) => setPrintPreviewData({ type: 'spk', spk })}
+              showToast={showToast}
+            />
+          )}
+
+          {activeTab === 'petty_cash' && (
+            <PettyCashModule
+              wallets={pcWallets}
+              setWallets={setPcWallets}
+              transactions={pcTransactions}
+              setTransactions={setPcTransactions}
+              projects={projects}
+              setProjects={setProjects}
+              canCreate={can('petty_cash', 'create')}
+              canApprove={can('petty_cash', 'approve')}
+              recordJournalEntry={recordJournalEntry}
+              showToast={showToast}
+            />
+          )}
+
+          {activeTab === 'po' && (
+            <PurchaseOrderModule
+              purchaseOrders={purchaseOrders}
+              setPurchaseOrders={setPurchaseOrders}
+              projects={projects}
+              setProjects={setProjects}
+              canCreate={can('po', 'create')}
+              canApprove={can('po', 'approve')}
+              recordJournalEntry={recordJournalEntry}
+              showToast={showToast}
+            />
+          )}
+
+          {activeTab === 'inventory' && (
+            <InventoryModule
+              inventory={inventory}
+              setInventory={setInventory}
+              projects={projects}
+              setProjects={setProjects}
+              canCreate={can('inventory', 'create')}
+              canEdit={can('inventory', 'edit')}
+              recordJournalEntry={recordJournalEntry}
+              showToast={showToast}
+            />
+          )}
+
+          {activeTab === 'company_loans' && (
+            <CompanyLoansModule
+              loans={companyLoans}
+              setLoans={setCompanyLoans}
+              canCreate={can('company_loans', 'create')}
+              canApprove={can('company_loans', 'approve')}
+              recordJournalEntry={recordJournalEntry}
+              showToast={showToast}
+            />
+          )}
+
+          {activeTab === 'hr_loans' && (
+            <EmployeeLoansModule
+              loans={employeeLoans}
+              setLoans={setEmployeeLoans}
+              canCreate={can('hr_loans', 'create')}
+              canApprove={can('hr_loans', 'approve')}
+              recordJournalEntry={recordJournalEntry}
+              showToast={showToast}
+            />
+          )}
+
+          {activeTab === 'accounting' && (
+            <AccountingModule
+              coa={coa}
+              setCoa={setCoa}
+              journals={journals}
+              recordJournalEntry={recordJournalEntry}
+              bankStatements={bankStatements}
+              setBankStatements={setBankStatements}
+              canCreate={can('accounting', 'create')}
+              canApprove={can('accounting', 'approve')}
+              showToast={showToast}
+            />
+          )}
+
+          {activeTab === 'reports' && (
+            <FinancialReportsModule
+              coa={coa}
+              projects={projects}
+              invoices={invoices}
+            />
+          )}
+
+          {activeTab === 'rbac' && (
+            <RBACModule
+              roles={roles}
+              setRoles={setRoles}
+              currentRoleId={currentRoleId}
+              canEdit={can('rbac', 'edit')}
+              showToast={showToast}
+            />
+          )}
+        </main>
+      </div>
+
+      {/* A4 INVOICE & KWITANSI PRINT PREVIEW MODAL */}
+      {printPreviewData && printPreviewData.type !== 'spk' && (
+        <A4PrintModal
+          type={printPreviewData.type}
+          invoice={printPreviewData.invoice}
+          project={projects.find(p => p.id === printPreviewData.invoice.projectId)}
+          client={clients.find(c => c.id === projects.find(p => p.id === printPreviewData.invoice.projectId)?.clientId)}
+          allProjectInvoices={invoices.filter(i => i.projectId === printPreviewData.invoice.projectId)}
+          onSwitchType={(newType) => setPrintPreviewData(prev => ({ ...prev, type: newType }))}
+          onClose={() => setPrintPreviewData(null)}
+        />
+      )}
+
+      {/* A4 SPK VENDOR PRINT PREVIEW MODAL */}
+      {printPreviewData && printPreviewData.type === 'spk' && (
+        <SpkA4PrintModal
+          spk={printPreviewData.spk}
+          project={projects.find(p => p.id === printPreviewData.spk.projectId)}
+          onClose={() => setPrintPreviewData(null)}
+        />
+      )}
+
+      {/* SUPABASE & VERCEL DEPLOYMENT CONFIGURATION MODAL */}
+      {showCloudModal && (
+        <CloudDeploymentModal
+          config={supabaseConfig}
+          setConfig={setSupabaseConfig}
+          stateSnapshot={{
+            clients, projects, invoices, spks, companyLoans, pcWallets, pcTransactions, purchaseOrders, inventory, employeeLoans, coa, journals
+          }}
+          onClose={() => setShowCloudModal(false)}
+          showToast={showToast}
+        />
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// 1. DASHBOARD MODULE (DILENGKAPI KPI TOTAL REVENUE & ARUS PENDAPATAN)
+// ============================================================================
+
+function DashboardModule({ kpis, projects, invoices, pcWallets, purchaseOrders, inventory, companyLoans, employeeLoans, onNavigate }) {
+  const lowStockItems = inventory.filter(item => item.stock <= item.minStock);
+  const unpaidInvoices = invoices.filter(i => i.status !== 'Paid');
+  const netOperatingMargin = kpis.totalRevenueCOA - kpis.totalCostCOA;
+  const revenueCollectionRate = kpis.totalContract > 0 ? Math.round((kpis.totalCollected / kpis.totalContract) * 100) : 0;
+
+  return (
+    <div className="space-y-6">
+      {/* TOP KPI CARDS (CLEAN MINIMALIST ARCHITECTURAL STYLE) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div className="bg-stone-900 text-white p-5 rounded-xl border border-stone-800 shadow-sm">
+          <div className="flex items-center justify-between text-stone-400 text-xs font-medium mb-2.5">
+            <span>Total Revenue</span>
+            <TrendingUp className="w-4 h-4 text-[#E6C79C]" />
+          </div>
+          <div className="text-lg sm:text-xl font-semibold text-white font-mono tracking-tight">{formatIDR(kpis.totalRevenueCOA)}</div>
+          <div className="mt-2.5 pt-2 border-t border-stone-800 text-[11px] text-stone-300 flex items-center justify-between">
+            <span>Tertagih:</span>
+            <span className="font-medium text-[#E6C79C]">{formatIDR(kpis.totalCollected)} ({revenueCollectionRate}%)</span>
+          </div>
+        </div>
+
+        <div className="bg-white p-5 rounded-xl border border-stone-200/80">
+          <div className="flex items-center justify-between text-stone-400 text-xs font-medium mb-2.5">
+            <span>Saldo Bank BCA</span>
+            <Landmark className="w-4 h-4 text-stone-400" />
+          </div>
+          <div className="text-lg sm:text-xl font-semibold text-stone-900 font-mono tracking-tight">{formatIDR(kpis.bankBalance)}</div>
+          <div className="mt-2.5 pt-2 border-t border-stone-100 text-[11px] text-emerald-700 flex items-center gap-1">
+            <ArrowUpRight className="w-3.5 h-3.5" />
+            <span>Terkonsolidasi Jurnal</span>
+          </div>
+        </div>
+
+        <div className="bg-white p-5 rounded-xl border border-stone-200/80">
+          <div className="flex items-center justify-between text-stone-400 text-xs font-medium mb-2.5">
+            <span>Piutang Termin Klien</span>
+            <Receipt className="w-4 h-4 text-stone-400" />
+          </div>
+          <div className="text-lg sm:text-xl font-semibold text-stone-900 font-mono tracking-tight">{formatIDR(kpis.totalReceivable)}</div>
+          <div className="mt-2.5 pt-2 border-t border-stone-100 text-[11px] text-stone-500">
+            Kontrak: {formatIDR(kpis.totalContract)}
+          </div>
+        </div>
+
+        <div className="bg-white p-5 rounded-xl border border-stone-200/80">
+          <div className="flex items-center justify-between text-stone-400 text-xs font-medium mb-2.5">
+            <span>Hutang Vendor & SPK</span>
+            <ShoppingCart className="w-4 h-4 text-stone-400" />
+          </div>
+          <div className="text-lg sm:text-xl font-semibold text-stone-900 font-mono tracking-tight">{formatIDR(kpis.vendorPayable)}</div>
+          <div className="mt-2.5 pt-2 border-t border-stone-100 text-[11px] text-stone-500">
+            Pinjaman Usaha: <span className="font-medium text-stone-700">{formatIDR(kpis.companyDebtRemaining)}</span>
+          </div>
+        </div>
+
+        <div className="bg-white p-5 rounded-xl border border-stone-200/80">
+          <div className="flex items-center justify-between text-stone-400 text-xs font-medium mb-2.5">
+            <span>Petty Cash & Kasbon</span>
+            <Wallet className="w-4 h-4 text-stone-400" />
+          </div>
+          <div className="text-lg sm:text-xl font-semibold text-stone-900 font-mono tracking-tight">{formatIDR(kpis.totalPettyCash)}</div>
+          <div className="mt-2.5 pt-2 border-t border-stone-100 text-[11px] text-stone-500">
+            Kasbon Staf: <span className="font-medium text-stone-700">{formatIDR(kpis.employeeReceivable)}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* REVENUE VS COST & PROJECT CONTRIBUTION BAR */}
+      <div className="bg-white rounded-xl border border-stone-200/80 p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+          <div>
+            <h3 className="font-semibold text-stone-900 text-sm sm:text-base">Ringkasan Revenue vs Total Biaya & Laba Operasional</h3>
+            <p className="text-xs text-stone-400">Perbandingan pendapatan buku besar terhadap HPP proyek dan beban operasional kantor</p>
+          </div>
+          <div className="flex items-center gap-4 text-xs">
+            <div className="px-3.5 py-1.5 rounded-lg bg-stone-50 border border-stone-200 text-stone-800 font-medium">
+              Laba Operasional Berjalan: <span className="font-mono font-semibold text-emerald-700">{formatIDR(netOperatingMargin)}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+          <div className="p-4 rounded-xl bg-stone-50/70 border border-stone-200/70">
+            <div className="text-stone-500 mb-1">Total Pendapatan Diakui (COA 4-xxxx)</div>
+            <div className="text-base font-semibold font-mono text-stone-900">{formatIDR(kpis.totalRevenueCOA)}</div>
+            <div className="w-full bg-stone-200 h-1.5 rounded-full mt-2.5">
+              <div className="bg-stone-900 h-1.5 rounded-full" style={{ width: '100%' }} />
+            </div>
+          </div>
+          <div className="p-4 rounded-xl bg-stone-50/70 border border-stone-200/70">
+            <div className="text-stone-500 mb-1">Total HPP & Beban Operasional (COA 5 & 6)</div>
+            <div className="text-base font-semibold font-mono text-stone-800">{formatIDR(kpis.totalCostCOA)}</div>
+            <div className="w-full bg-stone-200 h-1.5 rounded-full mt-2.5">
+              <div
+                className="bg-stone-500 h-1.5 rounded-full"
+                style={{ width: `${kpis.totalRevenueCOA > 0 ? Math.min(100, Math.round((kpis.totalCostCOA / kpis.totalRevenueCOA) * 100)) : 0}%` }}
+              />
+            </div>
+          </div>
+          <div className="p-4 rounded-xl bg-stone-50/70 border border-stone-200/70">
+            <div className="text-stone-500 mb-1">Realisasi Kas Masuk dari Klien (Cash-In)</div>
+            <div className="text-base font-semibold font-mono text-emerald-700">{formatIDR(kpis.totalCollected)}</div>
+            <div className="w-full bg-stone-200 h-1.5 rounded-full mt-2.5">
+              <div className="bg-emerald-600 h-1.5 rounded-full" style={{ width: `${revenueCollectionRate}%` }} />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* PROJECT RAB VS REALISASI SUMMARY & INVOICE ALERTS */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="lg:col-span-2 bg-white rounded-xl border border-stone-200/80 p-6">
+          <div className="flex items-center justify-between mb-5">
+            <div>
+              <h3 className="font-semibold text-stone-900">Monitoring RAB vs Realisasi Biaya Proyek</h3>
+              <p className="text-xs text-stone-400">Serapan anggaran aktual per proyek interior aktif</p>
+            </div>
+            <button onClick={() => onNavigate('projects')} className="text-xs font-medium text-stone-700 hover:text-stone-950 underline underline-offset-4">
+              Lihat Detail RAB
+            </button>
+          </div>
+
+          <div className="space-y-4">
+            {projects.map(proj => {
+              const totalRab = proj.rabCategories.reduce((s, c) => s + c.rab, 0);
+              const totalActual = proj.rabCategories.reduce((s, c) => s + c.actual, 0);
+              const pct = totalRab > 0 ? Math.round((totalActual / totalRab) * 100) : 0;
+              const estMargin = proj.contractValue - totalActual;
+
+              return (
+                <div key={proj.id} className="p-4 rounded-xl border border-stone-200/70 bg-stone-50/40 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="text-xs font-mono text-stone-400 mr-2">{proj.id}</span>
+                      <span className="font-medium text-stone-900 text-sm">{proj.name}</span>
+                    </div>
+                    <span className={`px-2.5 py-0.5 rounded-md text-xs font-medium ${
+                      proj.status === 'Completed' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/60' : 'bg-stone-100 text-stone-700'
+                    }`}>
+                      Progres {proj.progress}%
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 text-xs">
+                    <div>
+                      <span className="text-stone-400 block">Total RAB</span>
+                      <span className="font-medium text-stone-800">{formatIDR(totalRab)}</span>
+                    </div>
+                    <div>
+                      <span className="text-stone-400 block">Realisasi Biaya</span>
+                      <span className="font-medium text-stone-900">{formatIDR(totalActual)} ({pct}%)</span>
+                    </div>
+                    <div>
+                      <span className="text-stone-400 block">Gross Margin</span>
+                      <span className="font-medium text-emerald-700">{formatIDR(estMargin)}</span>
+                    </div>
+                  </div>
+
+                  <div className="w-full bg-stone-200/80 rounded-full h-1.5 overflow-hidden">
+                    <div
+                      className={`h-1.5 rounded-full ${pct > 95 ? 'bg-rose-500' : 'bg-stone-800'}`}
+                      style={{ width: `${Math.min(100, pct)}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* RIGHT COLUMN: TAGIHAN TERMIN & STOK KRITIS */}
+        <div className="space-y-6">
+          <div className="bg-white rounded-xl border border-stone-200/80 p-5">
+            <div className="flex items-center justify-between mb-3.5">
+              <h3 className="font-semibold text-stone-900 text-sm">Tagihan Termin Belum Lunas</h3>
+              <button onClick={() => onNavigate('invoices')} className="text-xs font-medium text-stone-600 hover:text-stone-900 underline underline-offset-4">
+                Tracker
+              </button>
+            </div>
+            <div className="space-y-2.5">
+              {unpaidInvoices.map(inv => (
+                <div key={inv.id} className="p-3 rounded-lg bg-stone-50 border border-stone-200/80 text-xs space-y-1">
+                  <div className="flex justify-between font-medium text-stone-900">
+                    <span>{inv.id}</span>
+                    <span className="font-mono font-semibold text-stone-900">{formatIDR(inv.amount - inv.paidAmount)}</span>
+                  </div>
+                  <div className="text-stone-500 truncate">{inv.terminName}</div>
+                  <div className="text-[11px] text-stone-400">Jatuh tempo: {formatDate(inv.dueDate)}</div>
+                </div>
+              ))}
+              {unpaidInvoices.length === 0 && (
+                <p className="text-xs text-stone-400">Seluruh tagihan termin telah lunas.</p>
+              )}
+            </div>
+          </div>
+
+          <div className="bg-white rounded-xl border border-stone-200/80 p-5">
+            <div className="flex items-center justify-between mb-3.5">
+              <h3 className="font-semibold text-stone-900 text-sm">Peringatan Stok Gudang</h3>
+              <button onClick={() => onNavigate('inventory')} className="text-xs font-medium text-stone-600 hover:text-stone-900 underline underline-offset-4">
+                Cek Gudang
+              </button>
+            </div>
+            <div className="space-y-2.5">
+              {lowStockItems.map(item => (
+                <div key={item.id} className="flex items-center justify-between p-2.5 rounded-lg bg-stone-50 border border-stone-200/80 text-xs">
+                  <div>
+                    <div className="font-medium text-stone-900">{item.name}</div>
+                    <div className="text-stone-400">Min: {item.minStock} {item.unit}</div>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 font-semibold">
+                    Sisa {item.stock}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// 1B. CLIENT LIST MODULE (MANAJEMEN DATABASE KLIEN & RIWAYAT KONTRAK)
+// ============================================================================
+
+function ClientsModule({ clients, setClients, projects, canCreate, canEdit, canDelete, showToast }) {
+  const [searchTerm, setSearchTerm] = useState('');
+  const [filterCategory, setFilterCategory] = useState('ALL');
+  const [showModal, setShowModal] = useState(false);
+  const [editingClient, setEditingClient] = useState(null);
+  const [deleteConfirmId, setDeleteConfirmId] = useState(null);
+
+  const [form, setForm] = useState({
+    name: '', picName: '', category: 'Residential', phone: '', email: '', npwp: '', address: '', notes: ''
+  });
+
+  const openCreateModal = () => {
+    setEditingClient(null);
+    setForm({ name: '', picName: '', category: 'Residential', phone: '', email: '', npwp: '', address: '', notes: '' });
+    setShowModal(true);
+  };
+
+  const openEditModal = (client) => {
+    setEditingClient(client);
+    setForm({ ...client });
+    setShowModal(true);
+  };
+
+  const handleSaveClient = (e) => {
+    e.preventDefault();
+    if (editingClient) {
+      setClients(prev => prev.map(c => c.id === editingClient.id ? { ...form, id: editingClient.id } : c));
+      showToast(`Data klien "${form.name}" berhasil diperbarui.`);
+    } else {
+      const created = {
+        ...form,
+        id: `CLN-00${clients.length + 1}`
+      };
+      setClients(prev => [created, ...prev]);
+      showToast(`Klien baru "${created.name}" berhasil ditambahkan ke Client List.`);
+    }
+    setShowModal(false);
+  };
+
+  const handleDeleteClient = (id) => {
+    setClients(prev => prev.filter(c => c.id !== id));
+    setDeleteConfirmId(null);
+    showToast('Data klien berhasil dihapus.');
+  };
+
+  const filteredClients = clients.filter(c => {
+    const matchSearch =
+      c.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      c.picName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      c.address.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchCat = filterCategory === 'ALL' || c.category === filterCategory;
+    return matchSearch && matchCat;
+  });
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-lg font-bold text-slate-900">Client List & Database Pelanggan</h3>
+          <p className="text-xs text-slate-500">Kelola data klien, PIC, NPWP penagihan, dan histori proyek interior masing-masing klien</p>
+        </div>
+        {canCreate && (
+          <button
+            onClick={openCreateModal}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold text-sm shadow-sm"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Tambah Klien Baru</span>
+          </button>
+        )}
+      </div>
+
+      {/* FILTER & SEARCH BAR */}
+      <div className="bg-white p-4 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div className="relative flex-1 min-w-[220px]">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5" />
+          <input
+            type="text"
+            placeholder="Cari nama klien, perusahaan, PIC, atau alamat..."
+            value={searchTerm}
+            onChange={e => setSearchTerm(e.target.value)}
+            className="w-full pl-9 pr-4 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm"
+          />
+        </div>
+        <div className="flex items-center gap-1.5">
+          {['ALL', 'Residential', 'Office', 'Commercial'].map(cat => (
+            <button
+              key={cat}
+              onClick={() => setFilterCategory(cat)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
+                filterCategory === cat ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              {cat === 'ALL' ? 'Semua Kategori' : cat}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* CLIENT CARDS GRID */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {filteredClients.map(client => {
+          const clientProjects = projects.filter(p => p.clientId === client.id || p.client === client.name);
+          const totalClientContract = clientProjects.reduce((s, p) => s + p.contractValue, 0);
+
+          return (
+            <div key={client.id} className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between space-y-4">
+              <div>
+                <div className="flex items-center justify-between text-xs mb-2">
+                  <span className="font-mono text-slate-500">{client.id}</span>
+                  <span className={`px-2.5 py-0.5 rounded-full font-semibold ${
+                    client.category === 'Office'
+                      ? 'bg-blue-100 text-blue-700'
+                      : client.category === 'Commercial'
+                      ? 'bg-purple-100 text-purple-700'
+                      : 'bg-emerald-100 text-emerald-700'
+                  }`}>
+                    {client.category}
+                  </span>
+                </div>
+
+                <h4 className="font-bold text-base text-slate-900">{client.name}</h4>
+                <p className="text-xs text-slate-500 mt-0.5">PIC: <strong>{client.picName}</strong></p>
+
+                <div className="mt-3 space-y-1.5 text-xs text-slate-600">
+                  <div className="flex items-center gap-2">
+                    <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <span>{client.phone}</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <span className="truncate">{client.email || '-'}</span>
+                  </div>
+                  <div className="flex items-start gap-2">
+                    <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+                    <span className="line-clamp-2">{client.address}</span>
+                  </div>
+                  {client.npwp && (
+                    <div className="text-[11px] font-mono bg-slate-50 px-2 py-1 rounded border border-slate-200 mt-1">
+                      NPWP: {client.npwp}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-slate-100 space-y-3">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-slate-500">{clientProjects.length} Proyek Terdaftar</span>
+                  <span className="font-mono font-bold text-slate-900">{formatIDR(totalClientContract)}</span>
+                </div>
+
+                {deleteConfirmId === client.id ? (
+                  <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-between text-xs">
+                    <span className="text-rose-800 font-semibold">Hapus klien ini?</span>
+                    <div className="flex gap-1.5">
+                      <button onClick={() => setDeleteConfirmId(null)} className="px-2 py-1 rounded bg-white border border-slate-300">Batal</button>
+                      <button onClick={() => handleDeleteClient(client.id)} className="px-2 py-1 rounded bg-rose-600 text-white font-semibold">Ya, Hapus</button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-end gap-2">
+                    {canEdit && (
+                      <button
+                        onClick={() => openEditModal(client)}
+                        className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>Edit</span>
+                      </button>
+                    )}
+                    {canDelete && (
+                      <button
+                        onClick={() => setDeleteConfirmId(client.id)}
+                        className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Hapus</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* MODAL TAMBAH / EDIT CLIENT */}
+      {showModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
+              <h3 className="font-bold text-lg text-slate-900">
+                {editingClient ? 'Edit Data Klien' : 'Tambah Klien Baru'}
+              </h3>
+              <button onClick={() => setShowModal(false)}><X className="w-5 h-5 text-slate-400" /></button>
+            </div>
+            <form onSubmit={handleSaveClient} className="space-y-3.5 text-sm">
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Nama Klien / Perusahaan</label>
+                <input required type="text" placeholder="PT Sejahtera Abadi / Ibu Ratna" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Nama PIC</label>
+                  <input required type="text" placeholder="Bpk. Anton Wijaya" value={form.picName} onChange={e => setForm({ ...form, picName: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Kategori Klien</label>
+                  <select value={form.category} onChange={e => setForm({ ...form, category: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl">
+                    <option value="Residential">Residential (Rumah/Apartemen)</option>
+                    <option value="Office">Office (Kantor/Korporat)</option>
+                    <option value="Commercial">Commercial (Cafe/Retail/Hotel)</option>
+                  </select>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">No. Telepon / WhatsApp</label>
+                  <input required type="text" placeholder="0812-xxxx-xxxx" value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Email</label>
+                  <input type="email" placeholder="client@domain.com" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                </div>
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">NPWP (Untuk Invoice & Faktur Pajak)</label>
+                <input type="text" placeholder="00.000.000.0-000.000" value={form.npwp} onChange={e => setForm({ ...form, npwp: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono text-xs" />
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Alamat Lengkap Klien / Lokasi Penagihan</label>
+                <textarea required rows="2" value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 rounded-xl border border-slate-300">Batal</button>
+                <button type="submit" className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold">Simpan Data Klien</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// 2. PROYEK & RAB VS REALISASI BIAYA MODULE (DILENGKAPI EDIT & HAPUS PROJECT)
+// ============================================================================
+
+function ProjectsModule({ projects, setProjects, clients, canCreate, canEdit, canDelete, showToast }) {
+  const [selectedProjectId, setSelectedProjectId] = useState(projects[0]?.id);
+  const [showNewModal, setShowNewModal] = useState(false);
+  const [editingProject, setEditingProject] = useState(null);
+  const [deleteConfirmProjectId, setDeleteConfirmProjectId] = useState(null);
+
+  const [newProj, setNewProj] = useState({
+    name: '', clientId: clients[0]?.id || '', client: clients[0]?.name || '', clientAddress: clients[0]?.address || '', contractValue: '', siteAdmin: 'Rizky Pratama',
+    rabMaterial: '', rabFinishing: '', rabTukang: '', rabMep: '', rabOps: ''
+  });
+
+  const selectedProject = projects.find(p => p.id === selectedProjectId) || projects[0];
+
+  const handleSelectClientForNew = (cId) => {
+    const found = clients.find(c => c.id === cId);
+    if (found) {
+      setNewProj(prev => ({ ...prev, clientId: found.id, client: found.name, clientAddress: found.address }));
+    } else {
+      setNewProj(prev => ({ ...prev, clientId: '' }));
+    }
+  };
+
+  const handleCreateProject = (e) => {
+    e.preventDefault();
+    const created = {
+      id: `PRJ-2026-00${projects.length + 1}`,
+      clientId: newProj.clientId || null,
+      name: newProj.name,
+      client: newProj.client,
+      clientAddress: newProj.clientAddress || 'Jakarta & Sekitarnya',
+      contractValue: Number(newProj.contractValue) || 0,
+      startDate: new Date().toISOString().split('T')[0],
+      endDate: '2027-03-30',
+      progress: 5,
+      status: 'In Progress',
+      siteAdmin: newProj.siteAdmin,
+      rabCategories: [
+        { category: 'Material Utama (Multiplek & Rangka)', rab: Number(newProj.rabMaterial) || 0, actual: 0 },
+        { category: 'Finishing (HPL, Duco & Marmer)', rab: Number(newProj.rabFinishing) || 0, actual: 0 },
+        { category: 'Jasa Tukang & Instalasi Sipil', rab: Number(newProj.rabTukang) || 0, actual: 0 },
+        { category: 'Mekanikal, Elektrikal & Lighting (MEP)', rab: Number(newProj.rabMep) || 0, actual: 0 },
+        { category: 'Operasional & Langsir Lapangan', rab: Number(newProj.rabOps) || 0, actual: 0 },
+      ]
+    };
+    setProjects(prev => [created, ...prev]);
+    setSelectedProjectId(created.id);
+    setShowNewModal(false);
+    showToast(`Proyek baru "${created.name}" beserta struktur RAB berhasil ditambahkan.`);
+  };
+
+  const handleSaveEditedProject = (e) => {
+    e.preventDefault();
+    if (!editingProject) return;
+    setProjects(prev => prev.map(p => p.id === editingProject.id ? editingProject : p));
+    setEditingProject(null);
+    showToast(`Perubahan proyek "${editingProject.name}" dan anggaran RAB berhasil disimpan.`);
+  };
+
+  const handleDeleteProject = (projId) => {
+    const target = projects.find(p => p.id === projId);
+    const remaining = projects.filter(p => p.id !== projId);
+    setProjects(remaining);
+    setDeleteConfirmProjectId(null);
+    if (selectedProjectId === projId) {
+      setSelectedProjectId(remaining[0]?.id || null);
+    }
+    showToast(`Proyek "${target?.name}" telah dihapus dari daftar.`);
+  };
+
+  const handleUpdateProgress = (delta) => {
+    if (!canEdit || !selectedProject) return;
+    setProjects(prev => prev.map(p => {
+      if (p.id !== selectedProject.id) return p;
+      const nextProg = Math.max(0, Math.min(100, p.progress + delta));
+      return { ...p, progress: nextProg, status: nextProg === 100 ? 'Completed' : 'In Progress' };
+    }));
+    showToast('Progres fisik lapangan diperbarui.');
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-lg font-bold text-slate-900">Daftar Proyek & Kontrol Anggaran (RAB vs Realisasi)</h3>
+          <p className="text-xs text-slate-500">Kelola proyek, edit item RAB, dan pantau serapan biaya aktual dari PO, SPK, Gudang, dan Petty Cash</p>
+        </div>
+        {canCreate && (
+          <button
+            onClick={() => setShowNewModal(true)}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold text-sm shadow-sm transition"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Tambah Proyek & RAB</span>
+          </button>
+        )}
+      </div>
+
+      {/* PROJECT SELECTOR CARDS */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {projects.map(p => {
+          const isSelected = p.id === selectedProject?.id;
+          return (
+            <div
+              key={p.id}
+              onClick={() => setSelectedProjectId(p.id)}
+              className={`cursor-pointer text-left p-4 rounded-2xl border transition-all flex flex-col justify-between ${
+                isSelected
+                  ? 'bg-slate-900 text-white border-slate-900 shadow-md'
+                  : 'bg-white text-slate-800 border-slate-200 hover:border-amber-400'
+              }`}
+            >
+              <div>
+                <div className="flex items-center justify-between text-xs mb-1.5">
+                  <span className={`font-mono ${isSelected ? 'text-amber-400' : 'text-slate-500'}`}>{p.id}</span>
+                  <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                    p.status === 'Completed'
+                      ? 'bg-emerald-500/20 text-emerald-400'
+                      : isSelected ? 'bg-amber-500/20 text-amber-300' : 'bg-blue-50 text-blue-700'
+                  }`}>
+                    {p.progress}% Selesai
+                  </span>
+                </div>
+                <div className="font-bold text-sm line-clamp-1 mb-1">{p.name}</div>
+                <div className={`text-xs mb-2 ${isSelected ? 'text-slate-300' : 'text-slate-500'}`}>{p.client}</div>
+              </div>
+
+              <div className="flex items-center justify-between pt-2 border-t border-slate-200/20">
+                <div className={`text-sm font-bold ${isSelected ? 'text-amber-400' : 'text-slate-900'}`}>
+                  {formatIDR(p.contractValue)}
+                </div>
+                <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
+                  {canEdit && (
+                    <button
+                      onClick={() => setEditingProject(JSON.parse(JSON.stringify(p)))}
+                      className={`p-1.5 rounded-lg text-xs transition ${
+                        isSelected ? 'bg-slate-800 hover:bg-slate-700 text-amber-400' : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                      }`}
+                      title="Edit Proyek & RAB"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                  {canDelete && (
+                    <button
+                      onClick={() => setDeleteConfirmProjectId(p.id)}
+                      className={`p-1.5 rounded-lg text-xs transition ${
+                        isSelected ? 'bg-rose-950/70 hover:bg-rose-900 text-rose-400' : 'bg-rose-50 hover:bg-rose-100 text-rose-600'
+                      }`}
+                      title="Hapus Proyek"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* KONFIRMASI HAPUS PROYEK */}
+      {deleteConfirmProjectId && (
+        <div className="bg-rose-50 border border-rose-300 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-rose-900 text-sm">
+            <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0" />
+            <span>
+              Apakah Anda yakin ingin menghapus proyek <strong>{projects.find(p => p.id === deleteConfirmProjectId)?.name}</strong>? Tindakan ini tidak dapat dibatalkan.
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setDeleteConfirmProjectId(null)}
+              className="px-3.5 py-1.5 rounded-xl bg-white border border-slate-300 text-xs font-semibold text-slate-700"
+            >
+              Batal
+            </button>
+            <button
+              onClick={() => handleDeleteProject(deleteConfirmProjectId)}
+              className="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold"
+            >
+              Ya, Hapus Permanen
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* SELECTED PROJECT RAB VS ACTUAL BREAKDOWN */}
+      {selectedProject && (
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-4 bg-slate-50/60">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="px-2.5 py-0.5 rounded-md bg-slate-900 text-white text-xs font-mono">{selectedProject.id}</span>
+                <h4 className="font-bold text-slate-900 text-base">{selectedProject.name}</h4>
+              </div>
+              <p className="text-xs text-slate-500 mt-1">
+                Klien: <strong>{selectedProject.client}</strong> • Admin Lapangan: <strong>{selectedProject.siteAdmin}</strong> • Periode: {formatDate(selectedProject.startDate)} s/d {formatDate(selectedProject.endDate)}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {canEdit && (
+                <>
+                  <button
+                    onClick={() => setEditingProject(JSON.parse(JSON.stringify(selectedProject)))}
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 text-xs font-semibold"
+                  >
+                    <Edit3 className="w-3.5 h-3.5 text-amber-600" />
+                    <span>Edit Proyek & RAB</span>
+                  </button>
+                  <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-slate-200">
+                    <span className="text-xs text-slate-500">Progres:</span>
+                    <button onClick={() => handleUpdateProgress(-5)} className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-xs font-bold">-5%</button>
+                    <span className="text-sm font-bold text-slate-900 w-10 text-center">{selectedProject.progress}%</span>
+                    <button onClick={() => handleUpdateProgress(5)} className="px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold">+5%</button>
+                  </div>
+                </>
+              )}
+              {canDelete && (
+                <button
+                  onClick={() => setDeleteConfirmProjectId(selectedProject.id)}
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-semibold"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Hapus</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm text-left">
+              <thead className="bg-slate-50 text-slate-600 text-xs uppercase border-b border-slate-200">
+                <tr>
+                  <th className="px-5 py-3.5">Kategori Pekerjaan / Biaya</th>
+                  <th className="px-5 py-3.5 text-right">Anggaran RAB</th>
+                  <th className="px-5 py-3.5 text-right">Realisasi Aktual</th>
+                  <th className="px-5 py-3.5 text-right">Selisih (Sisa / Over)</th>
+                  <th className="px-5 py-3.5 text-center">Serapan</th>
+                  <th className="px-5 py-3.5 text-center">Status Budget</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {selectedProject.rabCategories.map((cat, idx) => {
+                  const diff = cat.rab - cat.actual;
+                  const pct = cat.rab > 0 ? ((cat.actual / cat.rab) * 100).toFixed(1) : 0;
+                  const isOver = diff < 0;
+                  return (
+                    <tr key={idx} className="hover:bg-slate-50/80">
+                      <td className="px-5 py-3.5 font-medium text-slate-900">{cat.category}</td>
+                      <td className="px-5 py-3.5 text-right font-mono text-slate-700">{formatIDR(cat.rab)}</td>
+                      <td className="px-5 py-3.5 text-right font-mono font-semibold text-slate-900">{formatIDR(cat.actual)}</td>
+                      <td className={`px-5 py-3.5 text-right font-mono font-semibold ${isOver ? 'text-rose-600' : 'text-emerald-600'}`}>
+                        {isOver ? `-${formatIDR(Math.abs(diff))}` : formatIDR(diff)}
+                      </td>
+                      <td className="px-5 py-3.5 text-center text-xs font-semibold">{pct}%</td>
+                      <td className="px-5 py-3.5 text-center">
+                        <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
+                          isOver ? 'bg-rose-100 text-rose-700' : pct > 85 ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'
+                        }`}>
+                          {isOver ? 'Over Budget' : pct > 85 ? 'Mendekati Limit' : 'Aman'}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot className="bg-slate-900 text-white font-semibold">
+                {(() => {
+                  const sumRab = selectedProject.rabCategories.reduce((s, c) => s + c.rab, 0);
+                  const sumAct = selectedProject.rabCategories.reduce((s, c) => s + c.actual, 0);
+                  const sumDiff = sumRab - sumAct;
+                  return (
+                    <tr>
+                      <td className="px-5 py-3.5">TOTAL RAB VS REALISASI PROYEK</td>
+                      <td className="px-5 py-3.5 text-right font-mono">{formatIDR(sumRab)}</td>
+                      <td className="px-5 py-3.5 text-right font-mono text-amber-400">{formatIDR(sumAct)}</td>
+                      <td className="px-5 py-3.5 text-right font-mono text-emerald-400">{formatIDR(sumDiff)}</td>
+                      <td className="px-5 py-3.5 text-center">{sumRab > 0 ? ((sumAct / sumRab) * 100).toFixed(1) : 0}%</td>
+                      <td className="px-5 py-3.5 text-center text-xs">
+                        Est. Laba: {formatIDR(selectedProject.contractValue - sumAct)}
+                      </td>
+                    </tr>
+                  );
+                })()}
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL TAMBAH PROYEK & RAB (TERINTEGRASI DENGAN CLIENT LIST) */}
+      {showNewModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
+              <h3 className="font-bold text-lg text-slate-900">Buat Proyek Interior & RAB Baru</h3>
+              <button onClick={() => setShowNewModal(false)} className="p-1 text-slate-400 hover:text-slate-700"><X className="w-5 h-5" /></button>
+            </div>
+            <form onSubmit={handleCreateProject} className="space-y-4 text-sm">
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Nama Proyek Interior</label>
+                <input required type="text" placeholder="Contoh: Renovasi Interior Villa Puncak" value={newProj.name} onChange={e => setNewProj({ ...newProj, name: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Pilih dari Client List</label>
+                  <select value={newProj.clientId} onChange={e => handleSelectClientForNew(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-xl">
+                    {clients.map(c => (
+                      <option key={c.id} value={c.id}>{c.name} ({c.category})</option>
+                    ))}
+                    <option value="">-- Input Manual --</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Nilai Kontrak (Rp)</label>
+                  <input required type="number" placeholder="650000000" value={newProj.contractValue} onChange={e => setNewProj({ ...newProj, contractValue: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                </div>
+              </div>
+              {!newProj.clientId && (
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Nama Klien Manual</label>
+                  <input required type="text" placeholder="Ibu Ratna Dewi" value={newProj.client} onChange={e => setNewProj({ ...newProj, client: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                </div>
+              )}
+              <div className="pt-2 border-t border-slate-200">
+                <div className="font-semibold text-slate-800 mb-2">Rincian Anggaran RAB (Rp)</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs text-slate-600 mb-1">Material Utama</label>
+                    <input type="number" placeholder="180000000" value={newProj.rabMaterial} onChange={e => setNewProj({ ...newProj, rabMaterial: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-slate-600 mb-1">Finishing (HPL/Duco)</label>
+                    <input type="number" placeholder="110000000" value={newProj.rabFinishing} onChange={e => setNewProj({ ...newProj, rabFinishing: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-slate-600 mb-1">Jasa Tukang & Sipil</label>
+                    <input type="number" placeholder="120000000" value={newProj.rabTukang} onChange={e => setNewProj({ ...newProj, rabTukang: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-slate-600 mb-1">MEP & Lighting</label>
+                    <input type="number" placeholder="55000000" value={newProj.rabMep} onChange={e => setNewProj({ ...newProj, rabMep: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                  </div>
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-3">
+                <button type="button" onClick={() => setShowNewModal(false)} className="px-4 py-2 rounded-xl border border-slate-300 text-slate-700">Batal</button>
+                <button type="submit" className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold">Simpan Proyek & RAB</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL EDIT PROYEK & ITEM RAB */}
+      {editingProject && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
+              <h3 className="font-bold text-lg text-slate-900">Edit Proyek & Rincian Anggaran RAB ({editingProject.id})</h3>
+              <button onClick={() => setEditingProject(null)} className="p-1 text-slate-400 hover:text-slate-700"><X className="w-5 h-5" /></button>
+            </div>
+            <form onSubmit={handleSaveEditedProject} className="space-y-4 text-sm">
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Nama Proyek</label>
+                <input required type="text" value={editingProject.name} onChange={e => setEditingProject({ ...editingProject, name: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Klien</label>
+                  <input required type="text" value={editingProject.client} onChange={e => setEditingProject({ ...editingProject, client: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Nilai Kontrak (Rp)</label>
+                  <input required type="number" value={editingProject.contractValue} onChange={e => setEditingProject({ ...editingProject, contractValue: Number(e.target.value) })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Tanggal Mulai</label>
+                  <input type="date" value={editingProject.startDate} onChange={e => setEditingProject({ ...editingProject, startDate: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Target Selesai</label>
+                  <input type="date" value={editingProject.endDate} onChange={e => setEditingProject({ ...editingProject, endDate: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Status Proyek</label>
+                  <select value={editingProject.status} onChange={e => setEditingProject({ ...editingProject, status: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl">
+                    <option value="In Progress">In Progress</option>
+                    <option value="Completed">Completed</option>
+                    <option value="On Hold">On Hold</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="pt-2 border-t border-slate-200 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-slate-900">Edit Item Kategori RAB</span>
+                  <button
+                    type="button"
+                    onClick={() => setEditingProject({
+                      ...editingProject,
+                      rabCategories: [...editingProject.rabCategories, { category: 'Kategori Pekerjaan Baru', rab: 0, actual: 0 }]
+                    })}
+                    className="text-xs font-semibold text-amber-700 hover:underline"
+                  >
+                    + Tambah Baris RAB
+                  </button>
+                </div>
+                {editingProject.rabCategories.map((cat, idx) => (
+                  <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+                    <input
+                      type="text"
+                      value={cat.category}
+                      onChange={e => {
+                        const updated = [...editingProject.rabCategories];
+                        updated[idx].category = e.target.value;
+                        setEditingProject({ ...editingProject, rabCategories: updated });
+                      }}
+                      className="col-span-7 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs"
+                    />
+                    <input
+                      type="number"
+                      value={cat.rab}
+                      onChange={e => {
+                        const updated = [...editingProject.rabCategories];
+                        updated[idx].rab = Number(e.target.value) || 0;
+                        setEditingProject({ ...editingProject, rabCategories: updated });
+                      }}
+                      className="col-span-4 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const updated = editingProject.rabCategories.filter((_, i) => i !== idx);
+                        setEditingProject({ ...editingProject, rabCategories: updated });
+                      }}
+                      className="col-span-1 text-rose-600 hover:text-rose-800 flex justify-center"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3">
+                <button type="button" onClick={() => setEditingProject(null)} className="px-4 py-2 rounded-xl border border-slate-300">Batal</button>
+                <button type="submit" className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold">Simpan Perubahan</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// 3. INVOICE TRACKER & GENERATOR CETAK A4 (INVOICE TERMIN + KWITANSI)
+// ============================================================================
+
+function InvoicesModule({ invoices, setInvoices, projects, canCreate, canApprove, recordJournalEntry, onOpenPrint, showToast }) {
+  const [filterProject, setFilterProject] = useState('ALL');
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [newInv, setNewInv] = useState({
+    projectId: projects[0]?.id || '',
+    terminName: 'Termin 4 - Pelunasan Akhir (10%)',
+    terminPercentage: 10,
+    dueDate: '2026-12-30',
+    notes: 'Tagihan termin berdasarkan progres pekerjaan lapangan.'
+  });
+
+  // Project-level Invoice Tracker Summary
+  const projectTrackerSummary = useMemo(() => {
+    return projects.map(proj => {
+      const projInvoices = invoices.filter(i => i.projectId === proj.id);
+      const totalBilled = projInvoices.reduce((s, i) => s + i.amount, 0);
+      const totalPaid = projInvoices.reduce((s, i) => s + i.paidAmount, 0);
+      const unbilledContract = Math.max(0, proj.contractValue - totalBilled);
+      const outstandingAR = totalBilled - totalPaid;
+      return {
+        ...proj,
+        invoiceCount: projInvoices.length,
+        totalBilled,
+        totalPaid,
+        unbilledContract,
+        outstandingAR
+      };
+    });
+  }, [projects, invoices]);
+
+  const filteredInvoices = filterProject === 'ALL'
+    ? invoices
+    : invoices.filter(i => i.projectId === filterProject);
+
+  const handleCreateInvoice = (e) => {
+    e.preventDefault();
+    const proj = projects.find(p => p.id === newInv.projectId);
+    if (!proj) return;
+    const calculatedAmount = Math.round((proj.contractValue * Number(newInv.terminPercentage)) / 100);
+    const created = {
+      id: `INV/ARK/2026/12/0${35 + invoices.length}`,
+      projectId: proj.id,
+      terminName: newInv.terminName,
+      terminPercentage: Number(newInv.terminPercentage),
+      issueDate: new Date().toISOString().split('T')[0],
+      dueDate: newInv.dueDate,
+      amount: calculatedAmount,
+      paidAmount: 0,
+      paidDate: null,
+      paymentMethod: '-',
+      status: 'Unpaid',
+      notes: newInv.notes
+    };
+
+    setInvoices(prev => [created, ...prev]);
+
+    // Auto-record Receivable & Revenue Journal
+    recordJournalEntry({
+      date: created.issueDate,
+      ref: created.id,
+      description: `Penerbitan Invoice ${created.terminName} - ${proj.name}`,
+      source: 'Invoice Module',
+      lines: [
+        { accountCode: '1-1201', accountName: 'Piutang Usaha Proyek (Termin)', debit: calculatedAmount, credit: 0 },
+        { accountCode: '4-1001', accountName: 'Pendapatan Jasa Desain & Build Interior', debit: 0, credit: calculatedAmount },
+      ]
+    });
+
+    setShowCreateModal(false);
+    showToast(`Invoice termin ${created.id} berhasil diterbitkan & dijurnal.`);
+  };
+
+  const handleMarkPaid = (inv) => {
+    if (!canApprove) return;
+    const remaining = inv.amount - inv.paidAmount;
+    if (remaining <= 0) return;
+    const today = new Date().toISOString().split('T')[0];
+
+    setInvoices(prev => prev.map(item => {
+      if (item.id !== inv.id) return item;
+      return {
+        ...item,
+        paidAmount: item.amount,
+        paidDate: today,
+        paymentMethod: 'Transfer BCA',
+        status: 'Paid'
+      };
+    }));
+
+    recordJournalEntry({
+      date: today,
+      ref: inv.id,
+      description: `Pelunasan Tagihan ${inv.id} (${inv.terminName})`,
+      source: 'Invoice Module',
+      lines: [
+        { accountCode: '1-1002', accountName: 'Bank BCA Operasional (604-088-9921)', debit: remaining, credit: 0 },
+        { accountCode: '1-1201', accountName: 'Piutang Usaha Proyek (Termin)', debit: 0, credit: remaining },
+      ]
+    });
+
+    showToast(`Pembayaran ${inv.id} sebesar ${formatIDR(remaining)} dikonfirmasi Lunas!`);
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* INVOICE TRACKER RINGKASAN PER PROYEK */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h3 className="font-bold text-slate-900 text-base">Invoice Tracker — Ringkasan Penagihan per Proyek</h3>
+            <p className="text-xs text-slate-500">Pantau status penagihan termin, jumlah terbayar, dan sisa kontrak setiap proyek</p>
+          </div>
+          {canCreate && (
+            <button
+              onClick={() => setShowCreateModal(true)}
+              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold text-xs sm:text-sm"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Buat Invoice Termin Baru</span>
+            </button>
+          )}
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm text-left">
+            <thead className="bg-slate-50 text-slate-600 text-xs uppercase border-b border-slate-200">
+              <tr>
+                <th className="px-4 py-3">Proyek & Klien</th>
+                <th className="px-4 py-3 text-right">Nilai Kontrak</th>
+                <th className="px-4 py-3 text-right">Sudah Ditagih</th>
+                <th className="px-4 py-3 text-right">Sudah Dibayar</th>
+                <th className="px-4 py-3 text-right">Piutang Jatuh Tempo</th>
+                <th className="px-4 py-3 text-right">Sisa Kontrak Blm Ditagih</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {projectTrackerSummary.map(item => (
+                <tr key={item.id} className="hover:bg-slate-50">
+                  <td className="px-4 py-3">
+                    <div className="font-semibold text-slate-900">{item.name}</div>
+                    <div className="text-xs text-slate-500">{item.client} • {item.invoiceCount} Invoice</div>
+                  </td>
+                  <td className="px-4 py-3 text-right font-mono font-semibold text-slate-900">{formatIDR(item.contractValue)}</td>
+                  <td className="px-4 py-3 text-right font-mono text-blue-700">{formatIDR(item.totalBilled)}</td>
+                  <td className="px-4 py-3 text-right font-mono font-semibold text-emerald-700">{formatIDR(item.totalPaid)}</td>
+                  <td className="px-4 py-3 text-right font-mono font-semibold text-rose-600">{formatIDR(item.outstandingAR)}</td>
+                  <td className="px-4 py-3 text-right font-mono text-slate-500">{formatIDR(item.unbilledContract)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* DAFTAR INVOICE TERMIN & TOMBOL CETAK A4 */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/60">
+          <h4 className="font-bold text-slate-900 text-sm">Daftar Invoice Termin & Cetak Dokumen A4</h4>
+          <select
+            value={filterProject}
+            onChange={(e) => setFilterProject(e.target.value)}
+            className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-medium"
+          >
+            <option value="ALL">Semua Proyek</option>
+            {projects.map(p => (
+              <option key={p.id} value={p.id}>{p.id} - {p.client}</option>
+            ))}
+          </select>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm text-left">
+            <thead className="bg-slate-50 text-slate-600 text-xs uppercase border-b border-slate-200">
+              <tr>
+                <th className="px-4 py-3">No. Invoice</th>
+                <th className="px-4 py-3">Proyek & Termin</th>
+                <th className="px-4 py-3">Jatuh Tempo</th>
+                <th className="px-4 py-3 text-right">Nilai Tagihan</th>
+                <th className="px-4 py-3 text-center">Status</th>
+                <th className="px-4 py-3 text-right">Aksi & Cetak A4</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filteredInvoices.map(inv => {
+                const proj = projects.find(p => p.id === inv.projectId);
+                return (
+                  <tr key={inv.id} className="hover:bg-slate-50">
+                    <td className="px-4 py-3.5 font-mono text-xs font-semibold text-slate-900">{inv.id}</td>
+                    <td className="px-4 py-3.5">
+                      <div className="font-semibold text-slate-900">{inv.terminName}</div>
+                      <div className="text-xs text-slate-500">{proj?.name}</div>
+                    </td>
+                    <td className="px-4 py-3.5 text-xs text-slate-600">{formatDate(inv.dueDate)}</td>
+                    <td className="px-4 py-3.5 text-right font-mono font-bold text-slate-900">
+                      <div>{formatIDR(inv.amount)}</div>
+                      {inv.status === 'Partial' && (
+                        <div className="text-[11px] font-normal text-emerald-600">Terbayar: {formatIDR(inv.paidAmount)}</div>
+                      )}
+                    </td>
+                    <td className="px-4 py-3.5 text-center">
+                      <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
+                        inv.status === 'Paid'
+                          ? 'bg-emerald-100 text-emerald-700'
+                          : inv.status === 'Partial'
+                          ? 'bg-blue-100 text-blue-700'
+                          : 'bg-amber-100 text-amber-800'
+                      }`}>
+                        {inv.status === 'Paid' ? 'Lunas' : inv.status === 'Partial' ? 'Dibayar Sebagian' : 'Belum Dibayar'}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3.5 text-right">
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          onClick={() => onOpenPrint('invoice', inv)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium"
+                          title="Cetak Invoice A4 dengan Ringkasan Kontrak & History Payment"
+                        >
+                          <Printer className="w-3.5 h-3.5" />
+                          <span>Invoice A4</span>
+                        </button>
+                        <button
+                          onClick={() => onOpenPrint('kwitansi', inv)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-semibold"
+                          title="Cetak Kwitansi Standar A4"
+                        >
+                          <FileText className="w-3.5 h-3.5" />
+                          <span>Kwitansi A4</span>
+                        </button>
+                        {inv.status !== 'Paid' && canApprove && (
+                          <button
+                            onClick={() => handleMarkPaid(inv)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Lunasi</span>
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* MODAL BUAT INVOICE TERMIN */}
+      {showCreateModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
+              <h3 className="font-bold text-lg text-slate-900">Terbitkan Invoice Termin Proyek</h3>
+              <button onClick={() => setShowCreateModal(false)} className="p-1 text-slate-400 hover:text-slate-700"><X className="w-5 h-5" /></button>
+            </div>
+            <form onSubmit={handleCreateInvoice} className="space-y-4 text-sm">
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Pilih Proyek</label>
+                <select
+                  value={newInv.projectId}
+                  onChange={e => setNewInv({ ...newInv, projectId: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+                >
+                  {projects.map(p => (
+                    <option key={p.id} value={p.id}>{p.id} - {p.name} ({formatIDR(p.contractValue)})</option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="block font-medium text-slate-700 mb-1">Keterangan Termin Pembayaran</label>
+                  <input required type="text" value={newInv.terminName} onChange={e => setNewInv({ ...newInv, terminName: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Persentase (%)</label>
+                  <input required type="number" min="1" max="100" value={newInv.terminPercentage} onChange={e => setNewInv({ ...newInv, terminPercentage: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex justify-between items-center">
+                <span className="text-xs text-amber-900 font-medium">Estimasi Nominal Tagihan Termin:</span>
+                <span className="font-bold text-amber-950 font-mono">
+                  {formatIDR(((projects.find(p => p.id === newInv.projectId)?.contractValue || 0) * Number(newInv.terminPercentage)) / 100)}
+                </span>
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Jatuh Tempo Pembayaran</label>
+                <input required type="date" value={newInv.dueDate} onChange={e => setNewInv({ ...newInv, dueDate: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Catatan Pekerjaan Termin</label>
+                <textarea rows="2" value={newInv.notes} onChange={e => setNewInv({ ...newInv, notes: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setShowCreateModal(false)} className="px-4 py-2 rounded-xl border border-slate-300">Batal</button>
+                <button type="submit" className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold">Terbitkan & Jurnal</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// A4 PRINTABLE INVOICE (WITH CONTRACT SUMMARY & PAYMENT HISTORY) & KWITANSI
+// ============================================================================
+
+function A4PrintModal({ type, invoice, project, client, allProjectInvoices, onSwitchType, onClose }) {
+  const totalContract = project?.contractValue || 0;
+  const previousPaidInvoices = allProjectInvoices.filter(i => i.paidAmount > 0 && i.id !== invoice.id);
+  const totalPaidToDate = allProjectInvoices.reduce((s, i) => s + i.paidAmount, 0);
+  const currentDue = invoice.amount - invoice.paidAmount;
+  const remainingContractAfterThis = Math.max(0, totalContract - totalPaidToDate - currentDue);
+
+  return (
+    <div className="fixed inset-0 bg-slate-900/75 backdrop-blur-sm z-50 flex flex-col items-center justify-start overflow-y-auto p-4">
+      {/* TOOLBAR (HIDDEN WHEN PRINTING) */}
+      <div className="no-print max-w-[210mm] w-full bg-slate-900 text-white px-4 py-3 rounded-2xl mb-4 flex flex-wrap items-center justify-between gap-3 shadow-xl">
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => onSwitchType('invoice')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+              type === 'invoice' ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-300'
+            }`}
+          >
+            Format Invoice Termin A4
+          </button>
+          <button
+            onClick={() => onSwitchType('kwitansi')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+              type === 'kwitansi' ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-300'
+            }`}
+          >
+            Format Kwitansi Resmi A4
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => window.print()}
+            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold text-xs shadow"
+          >
+            <Printer className="w-4 h-4" />
+            <span>Cetak / Simpan PDF (A4)</span>
+          </button>
+          <button onClick={onClose} className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      {/* A4 PAPER SHEET */}
+      <div
+        id="a4-print-area"
+        className="bg-white text-slate-900 w-full max-w-[210mm] min-h-[297mm] p-8 sm:p-12 shadow-2xl border border-slate-200 text-xs leading-relaxed"
+      >
+        {/* KOP SURAT PERUSAHAAN */}
+        <div className="flex justify-between items-start border-b-2 border-slate-900 pb-5 mb-6">
+          <div className="flex items-start gap-3">
+            <div className="w-12 h-12 rounded-xl bg-slate-900 text-amber-400 flex items-center justify-center font-bold text-xl shrink-0">
+              AR
+            </div>
+            <div>
+              <h1 className="text-base font-extrabold tracking-tight text-slate-900">{COMPANY_PROFILE.name}</h1>
+              <p className="text-[11px] font-medium text-amber-700">{COMPANY_PROFILE.tagline}</p>
+              <p className="text-[11px] text-slate-600 mt-1">{COMPANY_PROFILE.address}</p>
+              <p className="text-[11px] text-slate-600">Telp: {COMPANY_PROFILE.phone} | Email: {COMPANY_PROFILE.email}</p>
+              <p className="text-[11px] text-slate-600">NPWP: {COMPANY_PROFILE.npwp}</p>
+            </div>
+          </div>
+
+          <div className="text-right">
+            <div className="text-xl font-black tracking-wider uppercase text-slate-900">
+              {type === 'invoice' ? 'INVOICE' : 'KWITANSI'}
+            </div>
+            <div className="font-mono font-bold text-xs text-slate-700 mt-1">{invoice.id}</div>
+            <div className="text-[11px] text-slate-500 mt-1">Tanggal: {formatDate(invoice.issueDate)}</div>
+            {type === 'invoice' && (
+              <div className="text-[11px] font-semibold text-rose-700">Jatuh Tempo: {formatDate(invoice.dueDate)}</div>
+            )}
+          </div>
+        </div>
+
+        {type === 'invoice' ? (
+          /* ===================== TEMPLATE INVOICE TERMIN A4 ===================== */
+          <div className="space-y-6">
+            {/* INFO KLIEN & PROYEK */}
+            <div className="grid grid-cols-2 gap-6 bg-slate-50 p-4 rounded-xl border border-slate-200">
+              <div>
+                <div className="text-[10px] uppercase font-bold text-slate-400 mb-1">Ditagihkan Kepada (Klien):</div>
+                <div className="font-bold text-sm text-slate-900">{project?.client}</div>
+                <div className="text-slate-600 mt-0.5">{client?.address || project?.clientAddress}</div>
+                {client?.npwp && <div className="text-slate-600 mt-0.5 font-mono text-[10px]">NPWP: {client.npwp}</div>}
+              </div>
+              <div>
+                <div className="text-[10px] uppercase font-bold text-slate-400 mb-1">Referensi Proyek Interior:</div>
+                <div className="font-bold text-slate-900">{project?.name}</div>
+                <div className="text-slate-600 mt-0.5">Kode Proyek: <span className="font-mono font-semibold">{project?.id}</span></div>
+                <div className="text-slate-600">Total Nilai Kontrak: <strong>{formatIDR(totalContract)}</strong></div>
+              </div>
+            </div>
+
+            {/* RINCIAN TAGIHAN TERMIN SAAT INI */}
+            <div>
+              <h3 className="font-bold text-xs uppercase tracking-wider text-slate-700 mb-2">
+                I. Rincian Tagihan Termin Saat Ini
+              </h3>
+              <table className="w-full border-collapse border border-slate-300">
+                <thead>
+                  <tr className="bg-slate-900 text-white text-[11px]">
+                    <th className="border border-slate-300 px-3 py-2 text-left">Deskripsi Pekerjaan / Termin</th>
+                    <th className="border border-slate-300 px-3 py-2 text-center w-24">Bobot Termin</th>
+                    <th className="border border-slate-300 px-3 py-2 text-right w-40">Nilai Tagihan (IDR)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td className="border border-slate-300 px-3 py-3">
+                      <div className="font-bold text-slate-900">{invoice.terminName}</div>
+                      <div className="text-slate-600 mt-1">{invoice.notes}</div>
+                    </td>
+                    <td className="border border-slate-300 px-3 py-3 text-center font-semibold">
+                      {invoice.terminPercentage}%
+                    </td>
+                    <td className="border border-slate-300 px-3 py-3 text-right font-mono font-bold text-sm">
+                      {formatIDR(invoice.amount)}
+                    </td>
+                  </tr>
+                  {invoice.paidAmount > 0 && invoice.status === 'Partial' && (
+                    <tr className="bg-emerald-50">
+                      <td colSpan="2" className="border border-slate-300 px-3 py-2 text-right font-medium text-emerald-800">
+                        Pembayaran Parsial Diterima ({formatDate(invoice.paidDate)})
+                      </td>
+                      <td className="border border-slate-300 px-3 py-2 text-right font-mono font-semibold text-emerald-800">
+                        -{formatIDR(invoice.paidAmount)}
+                      </td>
+                    </tr>
+                  )}
+                  <tr className="bg-amber-50">
+                    <td colSpan="2" className="border border-slate-300 px-3 py-2.5 text-right font-bold uppercase text-slate-900">
+                      Total Tagihan Jatuh Tempo Ini
+                    </td>
+                    <td className="border border-slate-300 px-3 py-2.5 text-right font-mono font-extrabold text-sm text-slate-900">
+                      {formatIDR(currentDue)}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              <div className="mt-2 p-2.5 bg-slate-100 rounded-lg italic text-slate-700">
+                Terbilang: <strong>"{terbilang(currentDue)}"</strong>
+              </div>
+            </div>
+
+            {/* RINGKASAN NILAI KONTRAK & HISTORY PAYMENT TERMIN */}
+            <div>
+              <h3 className="font-bold text-xs uppercase tracking-wider text-slate-700 mb-2">
+                II. Ringkasan Nilai Kontrak & Riwayat Pembayaran (Payment History)
+              </h3>
+              <table className="w-full border-collapse border border-slate-300 text-[11px]">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-700">
+                    <th className="border border-slate-300 px-3 py-2 text-left">No. Referensi / Termin</th>
+                    <th className="border border-slate-300 px-3 py-2 text-center">Tanggal Bayar</th>
+                    <th className="border border-slate-300 px-3 py-2 text-center">Metode</th>
+                    <th className="border border-slate-300 px-3 py-2 text-right">Nominal Terbayar</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {previousPaidInvoices.map(prev => (
+                    <tr key={prev.id}>
+                      <td className="border border-slate-300 px-3 py-2">
+                        <span className="font-mono font-semibold">{prev.id}</span> — {prev.terminName}
+                      </td>
+                      <td className="border border-slate-300 px-3 py-2 text-center">{formatDate(prev.paidDate)}</td>
+                      <td className="border border-slate-300 px-3 py-2 text-center">{prev.paymentMethod}</td>
+                      <td className="border border-slate-300 px-3 py-2 text-right font-mono text-emerald-700 font-semibold">
+                        {formatIDR(prev.paidAmount)}
+                      </td>
+                    </tr>
+                  ))}
+                  {previousPaidInvoices.length === 0 && (
+                    <tr>
+                      <td colSpan="4" className="border border-slate-300 px-3 py-2 text-center text-slate-500 italic">
+                        Belum ada pembayaran termin sebelumnya (Tagihan Termin Pertama).
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+
+              {/* REKAPITULASI POSISI KONTRAK */}
+              <div className="mt-3 grid grid-cols-2 gap-4">
+                <div className="p-3 rounded-xl border border-slate-300 bg-slate-50">
+                  <div className="font-bold text-slate-900 mb-1">Instruksi Pembayaran Transfer:</div>
+                  <div>Bank: <strong>{COMPANY_PROFILE.bankName}</strong></div>
+                  <div>No. Rekening: <strong className="font-mono text-sm">{COMPANY_PROFILE.bankAccount}</strong></div>
+                  <div>Atas Nama: <strong>{COMPANY_PROFILE.bankHolder}</strong></div>
+                  <div className="text-[10px] text-slate-500 mt-1">Mohon cantumkan nomor invoice pada berita transfer.</div>
+                </div>
+
+                <div className="p-3 rounded-xl border border-slate-300 bg-white space-y-1.5">
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">Total Nilai Kontrak Keseluruhan:</span>
+                    <span className="font-mono font-bold">{formatIDR(totalContract)}</span>
+                  </div>
+                  <div className="flex justify-between text-emerald-700">
+                    <span>Total Pembayaran Diterima s/d Saat Ini:</span>
+                    <span className="font-mono font-semibold">-{formatIDR(totalPaidToDate)}</span>
+                  </div>
+                  <div className="flex justify-between text-amber-800 border-t border-slate-200 pt-1">
+                    <span>Tagihan Termin Ini ({invoice.terminPercentage}%):</span>
+                    <span className="font-mono font-bold">{formatIDR(currentDue)}</span>
+                  </div>
+                  <div className="flex justify-between font-bold text-slate-900 border-t border-slate-300 pt-1">
+                    <span>Sisa Nilai Kontrak Setelah Invoice Ini:</span>
+                    <span className="font-mono">{formatIDR(remainingContractAfterThis)}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* TANDA TANGAN */}
+            <div className="pt-8 flex justify-between items-end">
+              <div className="text-[11px] text-slate-500 max-w-xs">
+                Dokumen ini dicetak secara sah melalui sistem ARAE CORE dan berlaku sebagai bukti penagihan resmi.
+              </div>
+              <div className="text-center w-56">
+                <div className="text-slate-600 mb-16">Hormat Kami,<br /><strong>{COMPANY_PROFILE.name}</strong></div>
+                <div className="font-bold underline text-slate-900">{COMPANY_PROFILE.financeManager}</div>
+                <div className="text-[11px] text-slate-500">Finance & Accounting Manager</div>
+              </div>
+            </div>
+          </div>
+        ) : (
+          /* ===================== TEMPLATE KWITANSI RESMI A4 ===================== */
+          <div className="border-2 border-slate-900 p-6 rounded-xl space-y-5 bg-slate-50/40">
+            <div className="text-center border-b border-slate-300 pb-3">
+              <h2 className="text-lg font-black tracking-widest uppercase">KWITANSI PEMBAYARAN RESMI</h2>
+              <p className="font-mono text-xs text-slate-600">No. Kwitansi: KWT/{invoice.id}</p>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div className="grid grid-cols-4 gap-2 py-2 border-b border-slate-200">
+                <div className="font-semibold text-slate-600">Sudah Terima Dari</div>
+                <div className="col-span-3 font-bold text-sm text-slate-900">: {project?.client}</div>
+              </div>
+
+              <div className="grid grid-cols-4 gap-2 py-2 border-b border-slate-200">
+                <div className="font-semibold text-slate-600">Uang Sejumlah</div>
+                <div className="col-span-3 bg-amber-100/80 border border-amber-300 px-3 py-2 rounded-lg font-bold italic text-slate-900">
+                  {terbilang(invoice.paidAmount > 0 ? invoice.paidAmount : invoice.amount)}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-4 gap-2 py-2 border-b border-slate-200">
+                <div className="font-semibold text-slate-600">Untuk Pembayaran</div>
+                <div className="col-span-3 text-slate-900">
+                  : <strong>{invoice.terminName}</strong> atas pekerjaan <strong>{project?.name}</strong> (Ref. Invoice: {invoice.id}).
+                  <div className="text-slate-500 mt-1">Total Nilai Kontrak: {formatIDR(totalContract)} | Status: {invoice.status === 'Paid' ? 'LUNAS' : 'TAGIHAN / PARSIAL'}</div>
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-4 flex flex-wrap justify-between items-end gap-6">
+              <div className="border-2 border-slate-900 bg-white px-5 py-3 rounded-xl">
+                <div className="text-[10px] uppercase text-slate-500 font-bold">Nominal Diterima</div>
+                <div className="text-xl font-black font-mono text-slate-900">
+                  {formatIDR(invoice.paidAmount > 0 ? invoice.paidAmount : invoice.amount)}
+                </div>
+              </div>
+
+              <div className="text-center w-60">
+                <div className="text-slate-700 mb-2">
+                  Tangerang Selatan, {formatDate(invoice.paidDate || invoice.issueDate)}
+                </div>
+                <div className="border border-dashed border-slate-400 w-24 h-12 mx-auto my-2 flex items-center justify-center text-[10px] text-slate-400">
+                  MATERAI 10.000
+                </div>
+                <div className="font-bold underline text-slate-900 mt-4">{COMPANY_PROFILE.directorName}</div>
+                <div className="text-[11px] text-slate-500">Direktur Utama</div>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// 3B. SPK VENDOR MODULE (SURAT PERINTAH KERJA SUBKONTRAKTOR & CETAK A4)
+// ============================================================================
+
+function SpkVendorModule({ spks, setSpks, projects, setProjects, canCreate, canApprove, recordJournalEntry, onPrintSpk, showToast }) {
+  const [showSpkModal, setShowSpkModal] = useState(false);
+  const [spkForm, setSpkForm] = useState({
+    projectId: projects[0]?.id || '',
+    vendorName: '',
+    vendorPic: '',
+    vendorAddress: '',
+    workTitle: '',
+    scopeOfWork: '',
+    contractValue: '',
+    retentionPercent: 5,
+    startDate: '2026-12-16',
+    endDate: '2027-01-30'
+  });
+
+  const handleCreateSpk = (e) => {
+    e.preventDefault();
+    const val = Number(spkForm.contractValue) || 0;
+    const retPct = Number(spkForm.retentionPercent) || 5;
+    const dpAmt = Math.round(val * 0.30);
+    const progAmt = Math.round(val * 0.40);
+    const retAmt = Math.round((val * retPct) / 100);
+    const bastAmt = val - dpAmt - progAmt - retAmt;
+
+    const created = {
+      id: `SPK/ARK/2026/12/0${15 + spks.length}`,
+      projectId: spkForm.projectId,
+      vendorName: spkForm.vendorName,
+      vendorPic: spkForm.vendorPic,
+      vendorAddress: spkForm.vendorAddress || 'Jakarta & Sekitarnya',
+      workTitle: spkForm.workTitle,
+      scopeOfWork: spkForm.scopeOfWork,
+      contractValue: val,
+      retentionPercent: retPct,
+      startDate: spkForm.startDate,
+      endDate: spkForm.endDate,
+      status: 'Active',
+      terms: [
+        { id: 'SPK-T1', label: 'Termin 1 - DP Pekerjaan (30%)', amount: dpAmt, status: 'Unpaid', paidDate: null },
+        { id: 'SPK-T2', label: 'Termin 2 - Progres Lapangan (40%)', amount: progAmt, status: 'Unpaid', paidDate: null },
+        { id: 'SPK-T3', label: `Termin 3 - BAST Selesai (${100 - 70 - retPct}%)`, amount: bastAmt, status: 'Unpaid', paidDate: null },
+        { id: 'SPK-T4', label: `Retensi Garansi Kerja (${retPct}%)`, amount: retAmt, status: 'Unpaid', paidDate: null },
+      ]
+    };
+
+    setSpks(prev => [created, ...prev]);
+    setShowSpkModal(false);
+    setSpkForm({ ...spkForm, vendorName: '', vendorPic: '', workTitle: '', scopeOfWork: '', contractValue: '' });
+    showToast(`Surat Perintah Kerja ${created.id} berhasil diterbitkan!`);
+  };
+
+  const handlePaySpkTerm = (spk, termId) => {
+    if (!canApprove) return;
+    const term = spk.terms.find(t => t.id === termId);
+    if (!term || term.status === 'Paid') return;
+    const today = new Date().toISOString().split('T')[0];
+
+    setSpks(prev => prev.map(s => {
+      if (s.id !== spk.id) return s;
+      return {
+        ...s,
+        terms: s.terms.map(t => t.id === termId ? { ...t, status: 'Paid', paidDate: today } : t)
+      };
+    }));
+
+    // Add to Project Actual RAB (Jasa Tukang & Subkon)
+    if (spk.projectId) {
+      setProjects(prev => prev.map(p => {
+        if (p.id !== spk.projectId) return p;
+        const updatedCats = p.rabCategories.map((c, idx) =>
+          idx === 2 ? { ...c, actual: c.actual + term.amount } : c
+        );
+        return { ...p, rabCategories: updatedCats };
+      }));
+    }
+
+    recordJournalEntry({
+      date: today,
+      ref: `${spk.id} (${term.id})`,
+      description: `Pembayaran ${term.label} - ${spk.vendorName}`,
+      source: 'SPK Vendor Module',
+      lines: [
+        { accountCode: '5-1003', accountName: 'HPP - Upah Tukang & Subkontraktor SPK / MEP', debit: term.amount, credit: 0 },
+        { accountCode: '1-1002', accountName: 'Bank BCA Operasional (604-088-9921)', debit: 0, credit: term.amount },
+      ]
+    });
+
+    showToast(`Pembayaran ${term.label} ke ${spk.vendorName} berhasil dijurnal & masuk realisasi proyek.`);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-lg font-bold text-slate-900">Surat Perintah Kerja (SPK) Vendor & Subkontraktor</h3>
+          <p className="text-xs text-slate-500">Kontrak kerja subkon sipil, custom furnitur, MEP, pelacakan termin retensi, dan cetak SPK A4</p>
+        </div>
+        {canCreate && (
+          <button
+            onClick={() => setShowSpkModal(true)}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold text-sm shadow-sm"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Buat SPK Vendor Baru</span>
+          </button>
+        )}
+      </div>
+
+      <div className="space-y-4">
+        {spks.map(spk => {
+          const proj = projects.find(p => p.id === spk.projectId);
+          const paidSum = spk.terms.filter(t => t.status === 'Paid').reduce((s, t) => s + t.amount, 0);
+          return (
+            <div key={spk.id} className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-xs font-bold px-2.5 py-0.5 rounded bg-slate-900 text-white">{spk.id}</span>
+                    <span className="font-bold text-base text-slate-900">{spk.vendorName}</span>
+                    <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-900">
+                      Proyek: {proj?.id}
+                    </span>
+                  </div>
+                  <div className="font-semibold text-sm text-slate-800">{spk.workTitle}</div>
+                  <div className="text-xs text-slate-500">
+                    PIC Vendor: <strong>{spk.vendorPic}</strong> • Pelaksanaan: {formatDate(spk.startDate)} s/d {formatDate(spk.endDate)} • Retensi: {spk.retentionPercent}%
+                  </div>
+                </div>
+
+                <div className="flex flex-col items-end gap-2">
+                  <div className="text-right">
+                    <div className="text-xs text-slate-500">Nilai Kontrak SPK</div>
+                    <div className="text-lg font-extrabold font-mono text-slate-900">{formatIDR(spk.contractValue)}</div>
+                    <div className="text-xs text-emerald-700 font-semibold">Terbayar: {formatIDR(paidSum)}</div>
+                  </div>
+                  <button
+                    onClick={() => onPrintSpk(spk)}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
+                  >
+                    <Printer className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Cetak SPK Standar A4</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {spk.terms.map(t => (
+                  <div key={t.id} className={`p-3 rounded-xl border flex flex-col justify-between gap-2 ${
+                    t.status === 'Paid' ? 'bg-emerald-50/70 border-emerald-200' : 'bg-slate-50 border-slate-200'
+                  }`}>
+                    <div>
+                      <div className="text-xs font-bold text-slate-900">{t.label}</div>
+                      <div className="font-mono font-bold text-sm text-slate-900 mt-1">{formatIDR(t.amount)}</div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        {t.status === 'Paid' ? `Lunas (${formatDate(t.paidDate)})` : 'Menunggu Progres'}
+                      </div>
+                    </div>
+                    {t.status !== 'Paid' && canApprove && (
+                      <button
+                        onClick={() => handlePaySpkTerm(spk, t.id)}
+                        className="w-full py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold"
+                      >
+                        Bayar Termin SPK
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* MODAL BUAT SPK VENDOR */}
+      {showSpkModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
+              <h3 className="font-bold text-lg text-slate-900">Terbitkan Surat Perintah Kerja (SPK) Vendor</h3>
+              <button onClick={() => setShowSpkModal(false)}><X className="w-5 h-5 text-slate-400" /></button>
+            </div>
+            <form onSubmit={handleCreateSpk} className="space-y-3.5 text-sm">
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Proyek Terkait</label>
+                <select value={spkForm.projectId} onChange={e => setSpkForm({ ...spkForm, projectId: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl">
+                  {projects.map(p => <option key={p.id} value={p.id}>{p.id} - {p.name}</option>)}
+                </select>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Nama Vendor / Subkontraktor</label>
+                  <input required type="text" placeholder="CV Bangun Mandiri" value={spkForm.vendorName} onChange={e => setSpkForm({ ...spkForm, vendorName: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">PIC / Direktur Vendor</label>
+                  <input required type="text" placeholder="Bpk. Dedi Kurniawan" value={spkForm.vendorPic} onChange={e => setSpkForm({ ...spkForm, vendorPic: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                </div>
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Judul Paket Pekerjaan SPK</label>
+                <input required type="text" placeholder="Pekerjaan Partisi Kaca Tempered & Plafon Gypsum" value={spkForm.workTitle} onChange={e => setSpkForm({ ...spkForm, workTitle: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Rincian Lingkup Pekerjaan (Scope of Work)</label>
+                <textarea required rows="3" placeholder="1. Pengadaan dan pemasangan kaca tempered 10mm..." value={spkForm.scopeOfWork} onChange={e => setSpkForm({ ...spkForm, scopeOfWork: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Nilai Kontrak SPK (Rp)</label>
+                  <input required type="number" placeholder="75000000" value={spkForm.contractValue} onChange={e => setSpkForm({ ...spkForm, contractValue: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Retensi Garansi (%)</label>
+                  <input required type="number" min="0" max="20" value={spkForm.retentionPercent} onChange={e => setSpkForm({ ...spkForm, retentionPercent: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Tanggal Mulai Kerja</label>
+                  <input required type="date" value={spkForm.startDate} onChange={e => setSpkForm({ ...spkForm, startDate: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Target Selesai (BAST)</label>
+                  <input required type="date" value={spkForm.endDate} onChange={e => setSpkForm({ ...spkForm, endDate: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setShowSpkModal(false)} className="px-4 py-2 rounded-xl border border-slate-300">Batal</button>
+                <button type="submit" className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold">Terbitkan SPK</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// A4 PRINTABLE SURAT PERINTAH KERJA (SPK) VENDOR
+// ============================================================================
+
+function SpkA4PrintModal({ spk, project, onClose }) {
+  return (
+    <div className="fixed inset-0 bg-slate-900/75 backdrop-blur-sm z-50 flex flex-col items-center justify-start overflow-y-auto p-4">
+      <div className="no-print max-w-[210mm] w-full bg-slate-900 text-white px-4 py-3 rounded-2xl mb-4 flex items-center justify-between gap-3 shadow-xl">
+        <div className="text-xs font-semibold">Pratinjau Cetak Surat Perintah Kerja (SPK) Standar A4</div>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => window.print()}
+            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold text-xs"
+          >
+            <Printer className="w-4 h-4" />
+            <span>Cetak / Simpan PDF SPK (A4)</span>
+          </button>
+          <button onClick={onClose} className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      <div id="a4-print-area" className="bg-white text-slate-900 w-full max-w-[210mm] min-h-[297mm] p-8 sm:p-12 shadow-2xl border border-slate-200 text-xs leading-relaxed space-y-5">
+        {/* KOP SURAT */}
+        <div className="flex justify-between items-start border-b-2 border-slate-900 pb-4">
+          <div className="flex items-start gap-3">
+            <div className="w-11 h-11 rounded-xl bg-slate-900 text-amber-400 flex items-center justify-center font-bold text-lg">AR</div>
+            <div>
+              <h1 className="text-base font-extrabold text-slate-900">{COMPANY_PROFILE.name}</h1>
+              <p className="text-[11px] text-amber-700 font-medium">{COMPANY_PROFILE.tagline}</p>
+              <p className="text-[11px] text-slate-600">{COMPANY_PROFILE.address}</p>
+            </div>
+          </div>
+          <div className="text-right">
+            <div className="text-base font-black uppercase">SURAT PERINTAH KERJA</div>
+            <div className="font-mono font-bold text-xs text-slate-700">{spk.id}</div>
+          </div>
+        </div>
+
+        {/* PARA PIHAK */}
+        <div className="space-y-2">
+          <p>Pada hari ini, <strong>{formatDate(spk.startDate)}</strong>, yang bertanda tangan di bawah ini:</p>
+          <div className="grid grid-cols-2 gap-4 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+            <div>
+              <div className="font-bold text-slate-900">PIHAK PERTAMA (Pemberi Kerja):</div>
+              <div>Nama: <strong>{COMPANY_PROFILE.directorName}</strong></div>
+              <div>Jabatan: Direktur Utama {COMPANY_PROFILE.name}</div>
+              <div>Proyek: <strong>{project?.name} ({project?.id})</strong></div>
+            </div>
+            <div>
+              <div className="font-bold text-slate-900">PIHAK KEDUA (Pelaksana / Vendor):</div>
+              <div>Perusahaan: <strong>{spk.vendorName}</strong></div>
+              <div>PIC / Wakil Sah: <strong>{spk.vendorPic}</strong></div>
+              <div>Alamat: {spk.vendorAddress}</div>
+            </div>
+          </div>
+        </div>
+
+        {/* LINGKUP PEKERJAAN & NILAI */}
+        <div className="space-y-2">
+          <div className="font-bold uppercase text-slate-900">Pasal 1 — Lingkup Pekerjaan & Jangka Waktu</div>
+          <div className="p-3 border border-slate-300 rounded-xl space-y-1.5">
+            <div><strong>Paket Pekerjaan:</strong> {spk.workTitle}</div>
+            <div className="whitespace-pre-line text-slate-700">{spk.scopeOfWork}</div>
+            <div className="pt-1 text-slate-700">
+              <strong>Jadwal Pelaksanaan:</strong> Mulai <strong>{formatDate(spk.startDate)}</strong> s/d <strong>{formatDate(spk.endDate)}</strong>.
+            </div>
+          </div>
+        </div>
+
+        {/* NILAI KONTRAK & TERMIN PEMBAYARAN */}
+        <div className="space-y-2">
+          <div className="font-bold uppercase text-slate-900">Pasal 2 — Nilai Borongan & Skema Pembayaran Termin</div>
+          <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-lg font-bold">
+            Total Nilai Kontrak SPK: {formatIDR(spk.contractValue)} ({terbilang(spk.contractValue)})
+          </div>
+          <table className="w-full border-collapse border border-slate-300 text-[11px]">
+            <thead>
+              <tr className="bg-slate-900 text-white">
+                <th className="border border-slate-300 px-3 py-1.5 text-left">Tahap Termin Pembayaran</th>
+                <th className="border border-slate-300 px-3 py-1.5 text-right">Nominal (IDR)</th>
+                <th className="border border-slate-300 px-3 py-1.5 text-center">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {spk.terms.map(t => (
+                <tr key={t.id}>
+                  <td className="border border-slate-300 px-3 py-1.5">{t.label}</td>
+                  <td className="border border-slate-300 px-3 py-1.5 text-right font-mono font-semibold">{formatIDR(t.amount)}</td>
+                  <td className="border border-slate-300 px-3 py-1.5 text-center">{t.status}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="space-y-1 text-[11px] text-slate-700">
+          <div className="font-bold uppercase text-slate-900">Pasal 3 — Ketentuan Teknis, K3 & Retensi</div>
+          <p>1. Pihak Kedua wajib melaksanakan pekerjaan sesuai gambar kerja (shop drawing) dan spesifikasi material yang disetujui Pihak Pertama.</p>
+          <p>2. Retensi sebesar <strong>{spk.retentionPercent}%</strong> ditahan selama masa pemeliharaan dan dicairkan setelah tidak terdapat cacat pekerjaan.</p>
+        </div>
+
+        {/* KOLOM TANDA TANGAN */}
+        <div className="pt-8 grid grid-cols-2 gap-8 text-center">
+          <div>
+            <div className="font-bold text-slate-900 mb-16">PIHAK PERTAMA,<br />{COMPANY_PROFILE.name}</div>
+            <div className="font-bold underline">{COMPANY_PROFILE.directorName}</div>
+            <div className="text-[11px] text-slate-500">Direktur Utama</div>
+          </div>
+          <div>
+            <div className="font-bold text-slate-900 mb-16">PIHAK KEDUA,<br />{spk.vendorName}</div>
+            <div className="font-bold underline">{spk.vendorPic}</div>
+            <div className="text-[11px] text-slate-500">Penanggung Jawab Vendor</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// 4. PETTY CASH MODULE (MEMISAHKAN KAS KANTOR & KAS LAPANGAN MULTI-PROYEK)
+// ============================================================================
+
+function PettyCashModule({ wallets, setWallets, transactions, setTransactions, projects, setProjects, canCreate, canApprove, recordJournalEntry, showToast }) {
+  const [selectedWalletId, setSelectedWalletId] = useState('ALL');
+  const [showTxModal, setShowTxModal] = useState(false);
+  const [txForm, setTxForm] = useState({
+    walletId: wallets[0]?.id || 'PC-OFFICE',
+    type: 'Expense',
+    category: 'Material Bantu & Perlengkapan Lapangan',
+    amount: '',
+    description: ''
+  });
+
+  const filteredTx = selectedWalletId === 'ALL'
+    ? transactions
+    : transactions.filter(t => t.walletId === selectedWalletId);
+
+  const handleCreateTx = (e) => {
+    e.preventDefault();
+    const amt = Number(txForm.amount) || 0;
+    if (amt <= 0) return;
+
+    const wallet = wallets.find(w => w.id === txForm.walletId);
+    const created = {
+      id: `PCT-00${transactions.length + 1}`,
+      walletId: txForm.walletId,
+      date: new Date().toISOString().split('T')[0],
+      type: txForm.type,
+      category: txForm.category,
+      amount: amt,
+      description: txForm.description,
+      status: canApprove ? 'Approved' : 'Pending',
+      requestedBy: wallet?.holder || 'Staf Operasional'
+    };
+
+    setTransactions(prev => [created, ...prev]);
+
+    if (created.status === 'Approved') {
+      applyPettyCashEffect(created);
+    } else {
+      showToast('Pengajuan Petty Cash dikirim & menunggu persetujuan Finance.');
+    }
+
+    setShowTxModal(false);
+    setTxForm({ ...txForm, amount: '', description: '' });
+  };
+
+  const applyPettyCashEffect = (tx) => {
+    const wallet = wallets.find(w => w.id === tx.walletId);
+    if (!wallet) return;
+
+    setWallets(prev => prev.map(w => {
+      if (w.id !== tx.walletId) return w;
+      const delta = tx.type === 'Topup' ? tx.amount : -tx.amount;
+      return { ...w, balance: w.balance + delta };
+    }));
+
+    const isSiteWallet = Boolean(wallet.projectId);
+    const walletAccountCode = isSiteWallet ? '1-1004' : '1-1003';
+    const walletAccountName = isSiteWallet ? 'Petty Cash Lapangan Proyek' : 'Petty Cash Kantor';
+
+    if (tx.type === 'Expense') {
+      if (wallet.projectId) {
+        setProjects(prev => prev.map(p => {
+          if (p.id !== wallet.projectId) return p;
+          const updatedCats = p.rabCategories.map((c, idx) =>
+            idx === 4 ? { ...c, actual: c.actual + tx.amount } : c
+          );
+          return { ...p, rabCategories: updatedCats };
+        }));
+      }
+
+      recordJournalEntry({
+        date: tx.date,
+        ref: tx.id,
+        description: `Petty Cash (${wallet.name}): ${tx.description}`,
+        source: 'Petty Cash Module',
+        lines: [
+          {
+            accountCode: isSiteWallet ? '5-1004' : '6-1003',
+            accountName: isSiteWallet ? 'HPP - Operasional & Transportasi Lapangan' : 'Beban Listrik, Air, Internet & ATK Kantor',
+            debit: tx.amount,
+            credit: 0
+          },
+          { accountCode: walletAccountCode, accountName: walletAccountName, debit: 0, credit: tx.amount }
+        ]
+      });
+    } else {
+      recordJournalEntry({
+        date: tx.date,
+        ref: tx.id,
+        description: `Top-up ${wallet.name}`,
+        source: 'Petty Cash Module',
+        lines: [
+          { accountCode: walletAccountCode, accountName: walletAccountName, debit: tx.amount, credit: 0 },
+          { accountCode: '1-1002', accountName: 'Bank BCA Operasional (604-088-9921)', debit: 0, credit: tx.amount }
+        ]
+      });
+    }
+
+    showToast(`Transaksi Petty Cash ${tx.id} disetujui & masuk Jurnal Umum.`);
+  };
+
+  const handleApproveTx = (tx) => {
+    if (!canApprove || tx.status === 'Approved') return;
+    setTransactions(prev => prev.map(t => t.id === tx.id ? { ...t, status: 'Approved' } : t));
+    applyPettyCashEffect({ ...tx, status: 'Approved' });
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-lg font-bold text-slate-900">Petty Cash Kantor & Kas Lapangan Multi-Proyek</h3>
+          <p className="text-xs text-slate-500">Pemisahan mutasi kas kecil kantor dengan kas operasional masing-masing proyek di lapangan</p>
+        </div>
+        {canCreate && (
+          <button
+            onClick={() => setShowTxModal(true)}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold text-sm shadow-sm"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Catat Transaksi / Top-Up Kas</span>
+          </button>
+        )}
+      </div>
+
+      {/* WALLET CARDS (KANTOR + MULTI-PROYEK) */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {wallets.map(w => {
+          const isOffice = !w.projectId;
+          const pct = Math.min(100, Math.round((w.balance / w.limit) * 100));
+          return (
+            <div
+              key={w.id}
+              onClick={() => setSelectedWalletId(selectedWalletId === w.id ? 'ALL' : w.id)}
+              className={`cursor-pointer p-5 rounded-2xl border transition-all ${
+                selectedWalletId === w.id
+                  ? 'bg-slate-900 text-white border-slate-900 shadow-md'
+                  : 'bg-white text-slate-800 border-slate-200 hover:border-amber-400'
+              }`}
+            >
+              <div className="flex items-center justify-between text-xs mb-2">
+                <span className={`px-2.5 py-0.5 rounded-full font-semibold ${
+                  isOffice
+                    ? 'bg-purple-100 text-purple-800'
+                    : 'bg-blue-100 text-blue-800'
+                }`}>
+                  {isOffice ? 'Kas Kantor' : `Kas Proyek (${w.projectId})`}
+                </span>
+                <span className={selectedWalletId === w.id ? 'text-slate-400' : 'text-slate-500'}>
+                  Plafon: {formatIDR(w.limit)}
+                </span>
+              </div>
+
+              <div className="font-bold text-sm mb-1">{w.name}</div>
+              <div className={`text-xs mb-3 ${selectedWalletId === w.id ? 'text-slate-300' : 'text-slate-500'}`}>
+                PIC: {w.holder}
+              </div>
+
+              <div className={`text-xl font-bold font-mono mb-2 ${selectedWalletId === w.id ? 'text-amber-400' : 'text-slate-900'}`}>
+                {formatIDR(w.balance)}
+              </div>
+
+              <div className="w-full bg-slate-200/40 rounded-full h-1.5">
+                <div className="bg-emerald-500 h-1.5 rounded-full" style={{ width: `${pct}%` }} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* TRANSACTIONS TABLE */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/60">
+          <div className="font-bold text-slate-900 text-sm">
+            Riwayat Mutasi Petty Cash {selectedWalletId !== 'ALL' && `(${wallets.find(w => w.id === selectedWalletId)?.name})`}
+          </div>
+          {selectedWalletId !== 'ALL' && (
+            <button onClick={() => setSelectedWalletId('ALL')} className="text-xs text-amber-600 font-semibold">
+              Tampilkan Semua Dompet
+            </button>
+          )}
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm text-left">
+            <thead className="bg-slate-50 text-slate-600 text-xs uppercase border-b border-slate-200">
+              <tr>
+                <th className="px-4 py-3">Tanggal & ID</th>
+                <th className="px-4 py-3">Dompet Kas</th>
+                <th className="px-4 py-3">Keterangan Pengeluaran / Topup</th>
+                <th className="px-4 py-3 text-right">Nominal</th>
+                <th className="px-4 py-3 text-center">Status</th>
+                <th className="px-4 py-3 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filteredTx.map(tx => {
+                const w = wallets.find(item => item.id === tx.walletId);
+                return (
+                  <tr key={tx.id} className="hover:bg-slate-50">
+                    <td className="px-4 py-3">
+                      <div className="font-mono text-xs font-semibold text-slate-900">{tx.id}</div>
+                      <div className="text-xs text-slate-500">{formatDate(tx.date)}</div>
+                    </td>
+                    <td className="px-4 py-3 text-xs font-medium text-slate-800">{w?.name}</td>
+                    <td className="px-4 py-3">
+                      <div className="font-medium text-slate-900 text-xs">{tx.category}</div>
+                      <div className="text-xs text-slate-500">{tx.description}</div>
+                    </td>
+                    <td className={`px-4 py-3 text-right font-mono font-bold ${
+                      tx.type === 'Topup' ? 'text-emerald-600' : 'text-rose-600'
+                    }`}>
+                      {tx.type === 'Topup' ? `+${formatIDR(tx.amount)}` : `-${formatIDR(tx.amount)}`}
+                    </td>
+                    <td className="px-4 py-3 text-center">
+                      <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
+                        tx.status === 'Approved' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'
+                      }`}>
+                        {tx.status}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      {tx.status === 'Pending' && canApprove ? (
+                        <button
+                          onClick={() => handleApproveTx(tx)}
+                          className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+                        >
+                          Approve & Jurnal
+                        </button>
+                      ) : (
+                        <span className="text-xs text-slate-400">Terjurnal</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* MODAL INPUT PETTY CASH */}
+      {showTxModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
+              <h3 className="font-bold text-lg text-slate-900">Input Mutasi Petty Cash</h3>
+              <button onClick={() => setShowTxModal(false)}><X className="w-5 h-5 text-slate-400" /></button>
+            </div>
+            <form onSubmit={handleCreateTx} className="space-y-4 text-sm">
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Pilih Dompet Kas</label>
+                <select value={txForm.walletId} onChange={e => setTxForm({ ...txForm, walletId: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl">
+                  {wallets.map(w => (
+                    <option key={w.id} value={w.id}>{w.name} (Saldo: {formatIDR(w.balance)})</option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Jenis Transaksi</label>
+                  <select value={txForm.type} onChange={e => setTxForm({ ...txForm, type: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl">
+                    <option value="Expense">Pengeluaran (Expense)</option>
+                    <option value="Topup">Pengisian Saldo (Top-Up)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Nominal (Rp)</label>
+                  <input required type="number" placeholder="450000" value={txForm.amount} onChange={e => setTxForm({ ...txForm, amount: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                </div>
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Kategori Biaya</label>
+                <input required type="text" value={txForm.category} onChange={e => setTxForm({ ...txForm, category: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Keterangan Detail / Nota</label>
+                <textarea required rows="2" placeholder="Contoh: Beli sekrup gypsum, lem, dan transport langsir" value={txForm.description} onChange={e => setTxForm({ ...txForm, description: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setShowTxModal(false)} className="px-4 py-2 rounded-xl border border-slate-300">Batal</button>
+                <button type="submit" className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold">Simpan Transaksi</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// 5. PURCHASE ORDER (PO) VENDOR DENGAN PELACAKAN PEMBAYARAN TERMIN
+// ============================================================================
+
+function PurchaseOrderModule({ purchaseOrders, setPurchaseOrders, projects, setProjects, canCreate, canApprove, recordJournalEntry, showToast }) {
+  const [showPoModal, setShowPoModal] = useState(false);
+  const [poForm, setPoForm] = useState({
+    vendor: '',
+    targetType: 'Project',
+    projectId: projects[0]?.id || '',
+    itemsSummary: '',
+    totalAmount: '',
+    dpPercent: 40
+  });
+
+  const handleCreatePo = (e) => {
+    e.preventDefault();
+    const total = Number(poForm.totalAmount) || 0;
+    const dpPct = Number(poForm.dpPercent) || 0;
+    const dpAmt = Math.round((total * dpPct) / 100);
+    const remAmt = total - dpAmt;
+
+    const created = {
+      id: `PO/ARK/2026/12/0${45 + purchaseOrders.length}`,
+      vendor: poForm.vendor,
+      projectId: poForm.targetType === 'Project' ? poForm.projectId : null,
+      targetType: poForm.targetType,
+      date: new Date().toISOString().split('T')[0],
+      itemsSummary: poForm.itemsSummary,
+      totalAmount: total,
+      deliveryStatus: 'Pending',
+      installments: dpPct > 0 && dpPct < 100
+        ? [
+            { id: 'TERM-1', label: `DP ${dpPct}% Order Vendor`, dueDate: new Date().toISOString().split('T')[0], amount: dpAmt, status: 'Unpaid', paidDate: null },
+            { id: 'TERM-2', label: `Pelunasan ${100 - dpPct}% BAST Barang`, dueDate: '2026-12-28', amount: remAmt, status: 'Unpaid', paidDate: null },
+          ]
+        : [
+            { id: 'TERM-1', label: 'Pembayaran Penuh 100%', dueDate: new Date().toISOString().split('T')[0], amount: total, status: 'Unpaid', paidDate: null }
+          ]
+    };
+
+    setPurchaseOrders(prev => [created, ...prev]);
+    setShowPoModal(false);
+    setPoForm({ ...poForm, vendor: '', itemsSummary: '', totalAmount: '' });
+    showToast(`Purchase Order ${created.id} ke ${created.vendor} berhasil diterbitkan!`);
+  };
+
+  const handlePayInstallment = (po, termId) => {
+    if (!canApprove) return;
+    const term = po.installments.find(t => t.id === termId);
+    if (!term || term.status === 'Paid') return;
+    const today = new Date().toISOString().split('T')[0];
+
+    setPurchaseOrders(prev => prev.map(item => {
+      if (item.id !== po.id) return item;
+      return {
+        ...item,
+        installments: item.installments.map(t =>
+          t.id === termId ? { ...t, status: 'Paid', paidDate: today } : t
+        )
+      };
+    }));
+
+    if (po.projectId) {
+      setProjects(prev => prev.map(p => {
+        if (p.id !== po.projectId) return p;
+        const updatedCats = p.rabCategories.map((c, idx) =>
+          idx === 0 ? { ...c, actual: c.actual + term.amount } : c
+        );
+        return { ...p, rabCategories: updatedCats };
+      }));
+    }
+
+    recordJournalEntry({
+      date: today,
+      ref: `${po.id} (${term.label})`,
+      description: `Pembayaran ${term.label} ke ${po.vendor}`,
+      source: 'PO Module',
+      lines: [
+        {
+          accountCode: po.targetType === 'Project' ? '5-1001' : '1-1301',
+          accountName: po.targetType === 'Project' ? 'HPP - Material Utama (Multiplek, Kayu, Besi)' : 'Persediaan Material Gudang',
+          debit: term.amount,
+          credit: 0
+        },
+        { accountCode: '1-1002', accountName: 'Bank BCA Operasional (604-088-9921)', debit: 0, credit: term.amount }
+      ]
+    });
+
+    showToast(`Pembayaran termin ${term.label} sebesar ${formatIDR(term.amount)} berhasil dijurnal.`);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-lg font-bold text-slate-900">Purchase Order (PO) & Pelacakan Termin Vendor</h3>
+          <p className="text-xs text-slate-500">Kontrol pembelian material ke supplier/subkontraktor dengan pembayaran bertahap (DP, Termin, Retensi)</p>
+        </div>
+        {canCreate && (
+          <button
+            onClick={() => setShowPoModal(true)}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold text-sm shadow-sm"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Buat Purchase Order Baru</span>
+          </button>
+        )}
+      </div>
+
+      <div className="space-y-4">
+        {purchaseOrders.map(po => {
+          const paidSum = po.installments.filter(t => t.status === 'Paid').reduce((s, t) => s + t.amount, 0);
+          const proj = projects.find(p => p.id === po.projectId);
+          return (
+            <div key={po.id} className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4">
+                <div>
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="font-mono text-xs font-bold px-2.5 py-0.5 rounded bg-slate-900 text-white">{po.id}</span>
+                    <span className="font-bold text-slate-900 text-base">{po.vendor}</span>
+                    <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700">
+                      {po.targetType === 'Project' ? `Proyek: ${proj?.id}` : 'Stok Gudang'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-600">{po.itemsSummary}</p>
+                </div>
+                <div className="text-right">
+                  <div className="text-xs text-slate-500">Total Nilai PO</div>
+                  <div className="text-lg font-bold font-mono text-slate-900">{formatIDR(po.totalAmount)}</div>
+                  <div className="text-xs text-emerald-600 font-semibold">Terbayar: {formatIDR(paidSum)}</div>
+                </div>
+              </div>
+
+              <div>
+                <div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Jadwal Pembayaran Bertahap (Installment / Termin Vendor)</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {po.installments.map(term => (
+                    <div key={term.id} className={`p-3.5 rounded-xl border flex flex-col justify-between gap-2 ${
+                      term.status === 'Paid' ? 'bg-emerald-50/60 border-emerald-200' : 'bg-slate-50 border-slate-200'
+                    }`}>
+                      <div>
+                        <div className="flex justify-between items-center text-xs font-semibold text-slate-900">
+                          <span>{term.label}</span>
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                            term.status === 'Paid' ? 'bg-emerald-600 text-white' : 'bg-amber-200 text-amber-900'
+                          }`}>
+                            {term.status === 'Paid' ? 'LUNAS' : 'UNPAID'}
+                          </span>
+                        </div>
+                        <div className="text-sm font-bold font-mono text-slate-900 mt-1">{formatIDR(term.amount)}</div>
+                        <div className="text-[11px] text-slate-500 mt-0.5">
+                          {term.status === 'Paid' ? `Dibayar: ${formatDate(term.paidDate)}` : `Jatuh Tempo: ${formatDate(term.dueDate)}`}
+                        </div>
+                      </div>
+
+                      {term.status !== 'Paid' && canApprove && (
+                        <button
+                          onClick={() => handlePayInstallment(po, term.id)}
+                          className="w-full py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition"
+                        >
+                          Bayar Termin Ini
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* MODAL BUAT PO BARU */}
+      {showPoModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
+              <h3 className="font-bold text-lg text-slate-900">Buat Purchase Order (PO) Vendor</h3>
+              <button onClick={() => setShowPoModal(false)}><X className="w-5 h-5 text-slate-400" /></button>
+            </div>
+            <form onSubmit={handleCreatePo} className="space-y-4 text-sm">
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Nama Vendor / Supplier</label>
+                <input required type="text" placeholder="PT Taco Anugerah Corporindo" value={poForm.vendor} onChange={e => setPoForm({ ...poForm, vendor: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Alokasi Pembelian</label>
+                  <select value={poForm.targetType} onChange={e => setPoForm({ ...poForm, targetType: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl">
+                    <option value="Project">Langsung Proyek</option>
+                    <option value="Warehouse Stock">Stok Gudang Utama</option>
+                  </select>
+                </div>
+                {poForm.targetType === 'Project' && (
+                  <div>
+                    <label className="block font-medium text-slate-700 mb-1">Pilih Proyek</label>
+                    <select value={poForm.projectId} onChange={e => setPoForm({ ...poForm, projectId: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl">
+                      {projects.map(p => <option key={p.id} value={p.id}>{p.id}</option>)}
+                    </select>
+                  </div>
+                )}
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Rincian Material / Jasa</label>
+                <textarea required rows="2" placeholder="HPL Taco 50 Lembar + Edging PVC 10 Roll" value={poForm.itemsSummary} onChange={e => setPoForm({ ...poForm, itemsSummary: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Total Nilai PO (Rp)</label>
+                  <input required type="number" placeholder="25000000" value={poForm.totalAmount} onChange={e => setPoForm({ ...poForm, totalAmount: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Skema DP Awal (%)</label>
+                  <input required type="number" min="0" max="100" value={poForm.dpPercent} onChange={e => setPoForm({ ...poForm, dpPercent: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setShowPoModal(false)} className="px-4 py-2 rounded-xl border border-slate-300">Batal</button>
+                <button type="submit" className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold">Terbitkan PO</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// 6. STOK GUDANG MATERIAL MODULE
+// ============================================================================
+
+function InventoryModule({ inventory, setInventory, projects, setProjects, canCreate, canEdit, recordJournalEntry, showToast }) {
+  const [showMoveModal, setShowMoveModal] = useState(false);
+  const [moveForm, setMoveForm] = useState({
+    itemId: inventory[0]?.id || '',
+    direction: 'OUT',
+    qty: 5,
+    projectId: projects[0]?.id || '',
+    notes: 'Pengambilan material untuk produksi kabinet proyek'
+  });
+
+  const handleStockMovement = (e) => {
+    e.preventDefault();
+    const item = inventory.find(i => i.id === moveForm.itemId);
+    const qtyNum = Number(moveForm.qty) || 0;
+    if (!item || qtyNum <= 0) return;
+
+    if (moveForm.direction === 'OUT' && qtyNum > item.stock) {
+      showToast(`Stok tidak mencukupi! Sisa stok ${item.name} hanya ${item.stock} ${item.unit}.`, 'error');
+      return;
+    }
+
+    const totalCost = qtyNum * item.unitCost;
+    const today = new Date().toISOString().split('T')[0];
+
+    setInventory(prev => prev.map(i => {
+      if (i.id !== item.id) return i;
+      return {
+        ...i,
+        stock: moveForm.direction === 'IN' ? i.stock + qtyNum : i.stock - qtyNum
+      };
+    }));
+
+    if (moveForm.direction === 'OUT' && moveForm.projectId) {
+      setProjects(prev => prev.map(p => {
+        if (p.id !== moveForm.projectId) return p;
+        const updatedCats = p.rabCategories.map((c, idx) =>
+          idx === 0 ? { ...c, actual: c.actual + totalCost } : c
+        );
+        return { ...p, rabCategories: updatedCats };
+      }));
+
+      recordJournalEntry({
+        date: today,
+        ref: `GI-${item.sku}`,
+        description: `Pengeluaran Gudang ${qtyNum} ${item.unit} ${item.name} ke Proyek ${moveForm.projectId}`,
+        source: 'Inventory Module',
+        lines: [
+          { accountCode: '5-1001', accountName: 'HPP - Material Utama (Multiplek, Kayu, Besi)', debit: totalCost, credit: 0 },
+          { accountCode: '1-1301', accountName: 'Persediaan Material Gudang', debit: 0, credit: totalCost }
+        ]
+      });
+    }
+
+    setShowMoveModal(false);
+    showToast(`Mutasi stok ${item.name} (${moveForm.direction === 'IN' ? '+' : '-'}${qtyNum} ${item.unit}) berhasil dicatat.`);
+  };
+
+  const totalInventoryValuation = inventory.reduce((s, i) => s + i.stock * i.unitCost, 0);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-lg font-bold text-slate-900">Manajemen Stok Gudang Material & Workshop</h3>
+          <p className="text-xs text-slate-500">
+            Total Valuasi Persediaan Gudang: <strong className="text-slate-900">{formatIDR(totalInventoryValuation)}</strong>
+          </p>
+        </div>
+        {(canCreate || canEdit) && (
+          <button
+            onClick={() => setShowMoveModal(true)}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold text-sm shadow-sm"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Catat Barang Masuk / Keluar Proyek</span>
+          </button>
+        )}
+      </div>
+
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm text-left">
+            <thead className="bg-slate-50 text-slate-600 text-xs uppercase border-b border-slate-200">
+              <tr>
+                <th className="px-4 py-3">Kode SKU</th>
+                <th className="px-4 py-3">Nama Material / Hardware</th>
+                <th className="px-4 py-3">Kategori</th>
+                <th className="px-4 py-3 text-right">Harga Satuan</th>
+                <th className="px-4 py-3 text-center">Stok Tersedia</th>
+                <th className="px-4 py-3 text-right">Nilai Persediaan</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {inventory.map(item => {
+                const isLow = item.stock <= item.minStock;
+                return (
+                  <tr key={item.id} className="hover:bg-slate-50">
+                    <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-700">{item.sku}</td>
+                    <td className="px-4 py-3 font-medium text-slate-900">{item.name}</td>
+                    <td className="px-4 py-3 text-xs text-slate-500">{item.category}</td>
+                    <td className="px-4 py-3 text-right font-mono text-xs">{formatIDR(item.unitCost)}</td>
+                    <td className="px-4 py-3 text-center">
+                      <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${
+                        isLow ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'
+                      }`}>
+                        {item.stock} {item.unit}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono font-semibold text-slate-900">
+                      {formatIDR(item.stock * item.unitCost)}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* MODAL MUTASI BARANG GUDANG */}
+      {showMoveModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
+              <h3 className="font-bold text-lg text-slate-900">Mutasi Stok Gudang</h3>
+              <button onClick={() => setShowMoveModal(false)}><X className="w-5 h-5 text-slate-400" /></button>
+            </div>
+            <form onSubmit={handleStockMovement} className="space-y-4 text-sm">
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Jenis Mutasi</label>
+                <select value={moveForm.direction} onChange={e => setMoveForm({ ...moveForm, direction: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl">
+                  <option value="OUT">Barang Keluar ke Proyek (Goods Issue)</option>
+                  <option value="IN">Barang Masuk Gudang (Goods Receipt)</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Pilih Item Material</label>
+                <select value={moveForm.itemId} onChange={e => setMoveForm({ ...moveForm, itemId: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl">
+                  {inventory.map(i => (
+                    <option key={i.id} value={i.id}>{i.sku} - {i.name} (Stok: {i.stock} {i.unit})</option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Jumlah (Qty)</label>
+                  <input required type="number" min="1" value={moveForm.qty} onChange={e => setMoveForm({ ...moveForm, qty: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                </div>
+                {moveForm.direction === 'OUT' && (
+                  <div>
+                    <label className="block font-medium text-slate-700 mb-1">Proyek Tujuan</label>
+                    <select value={moveForm.projectId} onChange={e => setMoveForm({ ...moveForm, projectId: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl">
+                      {projects.map(p => <option key={p.id} value={p.id}>{p.id}</option>)}
+                    </select>
+                  </div>
+                )}
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Catatan Surat Jalan</label>
+                <input type="text" value={moveForm.notes} onChange={e => setMoveForm({ ...moveForm, notes: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setShowMoveModal(false)} className="px-4 py-2 rounded-xl border border-slate-300">Batal</button>
+                <button type="submit" className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold">Simpan Mutasi</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// 6B. PINJAMAN & PENDANAAN PERUSAHAAN (SUNTIKAN OWNER, BANK, GADAI)
+// ============================================================================
+
+function CompanyLoansModule({ loans, setLoans, canCreate, canApprove, recordJournalEntry, showToast }) {
+  const [showNewLoanModal, setShowNewLoanModal] = useState(false);
+  const [payModalLoan, setPayModalLoan] = useState(null);
+  const [payForm, setPayForm] = useState({ principalPaid: '', interestPaid: '', notes: '' });
+
+  const [loanForm, setLoanForm] = useState({
+    sourceType: 'Owner',
+    lenderName: '',
+    purpose: '',
+    collateral: '',
+    disbursementDate: new Date().toISOString().split('T')[0],
+    dueDate: '2027-06-30',
+    principalAmount: '',
+    interestRatePercent: 0
+  });
+
+  // Ringkasan Pinjaman Perusahaan
+  const summary = useMemo(() => {
+    const totalFacility = loans.reduce((s, l) => s + l.principalAmount, 0);
+    const totalPrincipalPaid = loans.reduce((s, l) => s + l.paidPrincipal, 0);
+    const remainingPrincipal = totalFacility - totalPrincipalPaid;
+    const totalInterestPaid = loans.reduce((s, l) => s + l.totalInterestPaid, 0);
+
+    const bySource = ['Owner', 'Bank', 'Gadai'].map(src => {
+      const list = loans.filter(l => l.sourceType === src);
+      const rem = list.reduce((s, l) => s + (l.principalAmount - l.paidPrincipal), 0);
+      return { source: src, count: list.length, remaining: rem };
+    });
+
+    return { totalFacility, totalPrincipalPaid, remainingPrincipal, totalInterestPaid, bySource };
+  }, [loans]);
+
+  const handleCreateLoan = (e) => {
+    e.preventDefault();
+    const amt = Number(loanForm.principalAmount) || 0;
+    if (amt <= 0) return;
+
+    const coaMapping = {
+      Owner: { code: '2-2101', name: 'Hutang Pemegang Saham / Suntikan Dana Owner' },
+      Bank: { code: '2-2102', name: 'Hutang Kredit Bank (Modal Kerja / Investasi)' },
+      Gadai: { code: '2-2103', name: 'Hutang Gadai Aset / BPKB / Sertifikat' }
+    };
+    const targetAcc = coaMapping[loanForm.sourceType] || coaMapping.Owner;
+
+    const created = {
+      id: `FIN-2026-00${loans.length + 1}`,
+      sourceType: loanForm.sourceType,
+      lenderName: loanForm.lenderName,
+      purpose: loanForm.purpose,
+      collateral: loanForm.collateral || 'Tanpa Agunan',
+      disbursementDate: loanForm.disbursementDate,
+      dueDate: loanForm.dueDate,
+      principalAmount: amt,
+      paidPrincipal: 0,
+      interestRatePercent: Number(loanForm.interestRatePercent) || 0,
+      totalInterestPaid: 0,
+      coaCode: targetAcc.code,
+      status: 'Active',
+      payments: []
+    };
+
+    setLoans(prev => [created, ...prev]);
+
+    // Auto Journal: Debit Bank BCA (1-1002), Credit Liability (2-2101 / 2-2102 / 2-2103)
+    recordJournalEntry({
+      date: created.disbursementDate,
+      ref: created.id,
+      description: `Penerimaan Dana Pinjaman (${created.sourceType}) dari ${created.lenderName}`,
+      source: 'Company Financing Module',
+      lines: [
+        { accountCode: '1-1002', accountName: 'Bank BCA Operasional (604-088-9921)', debit: amt, credit: 0 },
+        { accountCode: targetAcc.code, accountName: targetAcc.name, debit: 0, credit: amt },
+      ]
+    });
+
+    setShowNewLoanModal(false);
+    setLoanForm({ ...loanForm, lenderName: '', purpose: '', collateral: '', principalAmount: '', interestRatePercent: 0 });
+    showToast(`Dana masuk sebesar ${formatIDR(amt)} (${created.sourceType}) berhasil dicatat & dijurnal ke Bank BCA!`);
+  };
+
+  const handleRecordRepayment = (e) => {
+    e.preventDefault();
+    if (!payModalLoan) return;
+    const pPaid = Number(payForm.principalPaid) || 0;
+    const iPaid = Number(payForm.interestPaid) || 0;
+    const totalOut = pPaid + iPaid;
+    if (totalOut <= 0) return;
+
+    const today = new Date().toISOString().split('T')[0];
+    const coaNames = {
+      '2-2101': 'Hutang Pemegang Saham / Suntikan Dana Owner',
+      '2-2102': 'Hutang Kredit Bank (Modal Kerja / Investasi)',
+      '2-2103': 'Hutang Gadai Aset / BPKB / Sertifikat'
+    };
+
+    setLoans(prev => prev.map(l => {
+      if (l.id !== payModalLoan.id) return l;
+      const nextPaidPrincipal = Math.min(l.principalAmount, l.paidPrincipal + pPaid);
+      return {
+        ...l,
+        paidPrincipal: nextPaidPrincipal,
+        totalInterestPaid: l.totalInterestPaid + iPaid,
+        status: nextPaidPrincipal >= l.principalAmount ? 'Paid Off' : 'Active',
+        payments: [
+          ...l.payments,
+          { id: `PAY-${Date.now()}`, date: today, principalPaid: pPaid, interestPaid: iPaid, notes: payForm.notes || 'Pembayaran angsuran' }
+        ]
+      };
+    }));
+
+    const journalLines = [];
+    if (pPaid > 0) {
+      journalLines.push({
+        accountCode: payModalLoan.coaCode,
+        accountName: coaNames[payModalLoan.coaCode] || 'Hutang Pembiayaan',
+        debit: pPaid,
+        credit: 0
+      });
+    }
+    if (iPaid > 0) {
+      journalLines.push({
+        accountCode: '6-2001',
+        accountName: 'Beban Bunga Pinjaman Bank & Gadai',
+        debit: iPaid,
+        credit: 0
+      });
+    }
+    journalLines.push({
+      accountCode: '1-1002',
+      accountName: 'Bank BCA Operasional (604-088-9921)',
+      debit: 0,
+      credit: totalOut
+    });
+
+    recordJournalEntry({
+      date: today,
+      ref: payModalLoan.id,
+      description: `Pembayaran Cicilan Pinjaman ${payModalLoan.lenderName} (Pokok: ${formatIDR(pPaid)}, Bunga: ${formatIDR(iPaid)})`,
+      source: 'Company Financing Module',
+      lines: journalLines
+    });
+
+    setPayModalLoan(null);
+    setPayForm({ principalPaid: '', interestPaid: '', notes: '' });
+    showToast(`Pembayaran cicilan sebesar ${formatIDR(totalOut)} berhasil dicatat & dijurnal.`);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-lg font-bold text-slate-900">Pinjaman & Pendanaan Perusahaan (Owner, Bank & Gadai)</h3>
+          <p className="text-xs text-slate-500">Pencatatan suntikan dana owner, kredit bank, gadai aset, jadwal angsuran pokok/bunga, dan jurnal liabilitas otomatis</p>
+        </div>
+        {canCreate && (
+          <button
+            onClick={() => setShowNewLoanModal(true)}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold text-sm shadow-sm"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Catat Dana Pinjaman / Suntikan Masuk</span>
+          </button>
+        )}
+      </div>
+
+      {/* RINGKASAN PINJAMAN PERUSAHAAN */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <div className="text-xs text-slate-500 mb-1">Total Plafon Dana Masuk</div>
+          <div className="text-lg sm:text-xl font-extrabold font-mono text-slate-900">{formatIDR(summary.totalFacility)}</div>
+          <div className="text-[11px] text-slate-500 mt-1">{loans.length} Fasilitas Pendanaan</div>
+        </div>
+        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <div className="text-xs text-slate-500 mb-1">Total Pokok Sudah Dibayar</div>
+          <div className="text-lg sm:text-xl font-extrabold font-mono text-emerald-700">{formatIDR(summary.totalPrincipalPaid)}</div>
+          <div className="text-[11px] text-emerald-600 mt-1">Mengurangi saldo liabilitas</div>
+        </div>
+        <div className="bg-slate-900 text-white p-4 rounded-2xl border border-slate-800 shadow-sm">
+          <div className="text-xs text-slate-300 mb-1">Sisa Kewajiban Pokok Pinjaman</div>
+          <div className="text-lg sm:text-xl font-extrabold font-mono text-amber-400">{formatIDR(summary.remainingPrincipal)}</div>
+          <div className="text-[11px] text-slate-400 mt-1">Tercatat di Neraca Liabilitas</div>
+        </div>
+        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <div className="text-xs text-slate-500 mb-1">Total Beban Bunga / Sewa Modal</div>
+          <div className="text-lg sm:text-xl font-extrabold font-mono text-rose-700">{formatIDR(summary.totalInterestPaid)}</div>
+          <div className="text-[11px] text-slate-500 mt-1">Masuk COA 6-2001 (Laba Rugi)</div>
+        </div>
+      </div>
+
+      {/* BREAKDOWN PER SUMBER DANA (OWNER VS BANK VS GADAI) */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {summary.bySource.map(item => (
+          <div key={item.source} className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 flex items-center justify-between">
+            <div>
+              <div className="text-xs font-bold text-slate-900">
+                {item.source === 'Owner' ? 'Suntikan Dana Owner' : item.source === 'Bank' ? 'Pinjaman Kredit Bank' : 'Pembiayaan Gadai Aset'}
+              </div>
+              <div className="text-[11px] text-slate-500">{item.count} fasilitas aktif</div>
+            </div>
+            <div className="font-mono font-bold text-sm text-slate-900">{formatIDR(item.remaining)}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* LIST FASILITAS PINJAMAN */}
+      <div className="space-y-4">
+        {loans.map(loan => {
+          const remaining = Math.max(0, loan.principalAmount - loan.paidPrincipal);
+          const pctPaid = loan.principalAmount > 0 ? Math.round((loan.paidPrincipal / loan.principalAmount) * 100) : 0;
+
+          return (
+            <div key={loan.id} className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4">
+                <div>
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="font-mono text-xs font-bold px-2.5 py-0.5 rounded bg-slate-900 text-white">{loan.id}</span>
+                    <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                      loan.sourceType === 'Owner'
+                        ? 'bg-blue-100 text-blue-800'
+                        : loan.sourceType === 'Bank'
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-purple-100 text-purple-800'
+                    }`}>
+                      Sumber: {loan.sourceType}
+                    </span>
+                    <span className="text-xs font-mono text-slate-500">COA: {loan.coaCode}</span>
+                  </div>
+                  <h4 className="font-bold text-base text-slate-900">{loan.lenderName}</h4>
+                  <p className="text-xs text-slate-600 mt-0.5">Tujuan: {loan.purpose}</p>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Agunan: <strong>{loan.collateral}</strong> • Bunga: <strong>{loan.interestRatePercent}% / thn</strong> • Jatuh Tempo: {formatDate(loan.dueDate)}
+                  </p>
+                </div>
+
+                <div className="text-right space-y-1">
+                  <div className="text-xs text-slate-500">Sisa Kewajiban Pokok</div>
+                  <div className="text-xl font-extrabold font-mono text-rose-700">{formatIDR(remaining)}</div>
+                  <div className="text-xs text-slate-600">
+                    Dari Plafon {formatIDR(loan.principalAmount)} ({pctPaid}% Lunas)
+                  </div>
+                  {remaining > 0 && canApprove && (
+                    <button
+                      onClick={() => {
+                        setPayModalLoan(loan);
+                        setPayForm({ principalPaid: '', interestPaid: '', notes: '' });
+                      }}
+                      className="mt-2 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
+                    >
+                      <CreditCard className="w-3.5 h-3.5 text-amber-400" />
+                      <span>Bayar Cicilan / Pengembalian</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* RIWAYAT PEMBAYARAN ANGSURAN */}
+              {loan.payments.length > 0 && (
+                <div className="text-xs">
+                  <div className="font-bold text-slate-600 mb-1.5">Riwayat Pembayaran Pokok & Bunga:</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                    {loan.payments.map(p => (
+                      <div key={p.id} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                        <div className="flex justify-between font-semibold text-slate-900">
+                          <span>{formatDate(p.date)}</span>
+                          <span className="font-mono text-emerald-700">Pokok: {formatIDR(p.principalPaid)}</span>
+                        </div>
+                        {p.interestPaid > 0 && (
+                          <div className="text-[11px] text-rose-600 font-mono">Bunga/Biaya: {formatIDR(p.interestPaid)}</div>
+                        )}
+                        <div className="text-[11px] text-slate-500 mt-0.5 truncate">{p.notes}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* MODAL CATAT DANA PINJAMAN / SUNTIKAN OWNER MASUK */}
+      {showNewLoanModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
+              <h3 className="font-bold text-lg text-slate-900">Catat Dana Pinjaman / Suntikan Modal Masuk</h3>
+              <button onClick={() => setShowNewLoanModal(false)}><X className="w-5 h-5 text-slate-400" /></button>
+            </div>
+            <form onSubmit={handleCreateLoan} className="space-y-3.5 text-sm">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Sumber Pendanaan</label>
+                  <select value={loanForm.sourceType} onChange={e => setLoanForm({ ...loanForm, sourceType: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl">
+                    <option value="Owner">Suntikan Dana Owner (COA 2-2101)</option>
+                    <option value="Bank">Pinjaman Bank (COA 2-2102)</option>
+                    <option value="Gadai">Gadai Aset / BPKB (COA 2-2103)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Nominal Dana Masuk (Rp)</label>
+                  <input required type="number" placeholder="100000000" value={loanForm.principalAmount} onChange={e => setLoanForm({ ...loanForm, principalAmount: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                </div>
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Nama Pemberi Dana / Bank / Lembaga Gadai</label>
+                <input required type="text" placeholder="Contoh: Ir. Hendra Wijaya / Bank Mandiri / Pegadaian" value={loanForm.lenderName} onChange={e => setLoanForm({ ...loanForm, lenderName: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Tujuan Penggunaan Dana</label>
+                <input required type="text" placeholder="Talangan proyek atau pembelian mesin workshop" value={loanForm.purpose} onChange={e => setLoanForm({ ...loanForm, purpose: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Agunan / Jaminan (Jika ada)</label>
+                  <input type="text" placeholder="BPKB / Sertifikat / Tanpa Agunan" value={loanForm.collateral} onChange={e => setLoanForm({ ...loanForm, collateral: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Bunga / Sewa Modal (% per tahun)</label>
+                  <input type="number" step="0.1" value={loanForm.interestRatePercent} onChange={e => setLoanForm({ ...loanForm, interestRatePercent: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setShowNewLoanModal(false)} className="px-4 py-2 rounded-xl border border-slate-300">Batal</button>
+                <button type="submit" className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold">Simpan & Jurnal Dana Masuk</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL BAYAR CICILAN POKOK & BUNGA */}
+      {payModalLoan && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
+              <h3 className="font-bold text-base text-slate-900">Bayar Cicilan / Pengembalian Dana</h3>
+              <button onClick={() => setPayModalLoan(null)}><X className="w-5 h-5 text-slate-400" /></button>
+            </div>
+            <form onSubmit={handleRecordRepayment} className="space-y-3.5 text-sm">
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                <div className="font-bold text-slate-900">{payModalLoan.lenderName}</div>
+                <div className="text-slate-600">Sisa Pokok Pinjaman: <strong>{formatIDR(payModalLoan.principalAmount - payModalLoan.paidPrincipal)}</strong></div>
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Pembayaran Pokok Pinjaman (Rp)</label>
+                <input required type="number" max={payModalLoan.principalAmount - payModalLoan.paidPrincipal} placeholder="10000000" value={payForm.principalPaid} onChange={e => setPayForm({ ...payForm, principalPaid: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Pembayaran Bunga / Sewa Modal (Rp)</label>
+                <input type="number" placeholder="0" value={payForm.interestPaid} onChange={e => setPayForm({ ...payForm, interestPaid: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Catatan Pembayaran</label>
+                <input type="text" placeholder="Contoh: Angsuran bulanan via transfer BCA" value={payForm.notes} onChange={e => setPayForm({ ...payForm, notes: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setPayModalLoan(null)} className="px-4 py-2 rounded-xl border border-slate-300">Batal</button>
+                <button type="submit" className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">Posting Pembayaran</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// 7. KASBON / HUTANG KARYAWAN MODULE (DILENGKAPI RINGKASAN KASBON)
+// ============================================================================
+
+function EmployeeLoansModule({ loans, setLoans, canCreate, canApprove, recordJournalEntry, showToast }) {
+  const [showLoanModal, setShowLoanModal] = useState(false);
+  const [loanForm, setLoanForm] = useState({
+    employeeName: '',
+    position: '',
+    department: 'Produksi',
+    totalLoan: '',
+    tenorMonths: 4,
+    reason: ''
+  });
+
+  // Ringkasan Kasbon Karyawan
+  const loanSummary = useMemo(() => {
+    const totalDisbursed = loans.reduce((s, l) => s + l.totalLoan, 0);
+    const totalPaid = loans.reduce((s, l) => s + (l.paidInstallments * l.monthlyInstallment), 0);
+    const totalRemaining = Math.max(0, totalDisbursed - totalPaid);
+    const activeEmployeesCount = loans.filter(l => l.status !== 'Paid Off').length;
+    return { totalDisbursed, totalPaid, totalRemaining, activeEmployeesCount };
+  }, [loans]);
+
+  const handleCreateLoan = (e) => {
+    e.preventDefault();
+    const total = Number(loanForm.totalLoan) || 0;
+    const tenor = Number(loanForm.tenorMonths) || 1;
+    const monthly = Math.round(total / tenor);
+    const today = new Date().toISOString().split('T')[0];
+
+    const created = {
+      id: `KSB-2026-00${loans.length + 1}`,
+      employeeName: loanForm.employeeName,
+      position: loanForm.position,
+      department: loanForm.department,
+      loanDate: today,
+      totalLoan: total,
+      tenorMonths: tenor,
+      monthlyInstallment: monthly,
+      paidInstallments: 0,
+      reason: loanForm.reason,
+      status: 'Active',
+      history: []
+    };
+
+    setLoans(prev => [created, ...prev]);
+
+    recordJournalEntry({
+      date: today,
+      ref: created.id,
+      description: `Pencairan Kasbon Karyawan a.n. ${created.employeeName}`,
+      source: 'HR Loans Module',
+      lines: [
+        { accountCode: '1-1202', accountName: 'Piutang Kasbon Karyawan', debit: total, credit: 0 },
+        { accountCode: '1-1002', accountName: 'Bank BCA Operasional (604-088-9921)', debit: 0, credit: total },
+      ]
+    });
+
+    setShowLoanModal(false);
+    setLoanForm({ employeeName: '', position: '', department: 'Produksi', totalLoan: '', tenorMonths: 4, reason: '' });
+    showToast(`Kasbon ${created.employeeName} sebesar ${formatIDR(total)} berhasil dicatat & dijurnal.`);
+  };
+
+  const handleRecordPayrollDeduction = (loan) => {
+    if (!canApprove || loan.status === 'Paid Off') return;
+    const nextPaidCount = loan.paidInstallments + 1;
+    const isFinished = nextPaidCount >= loan.tenorMonths;
+    const today = new Date().toISOString().split('T')[0];
+
+    setLoans(prev => prev.map(l => {
+      if (l.id !== loan.id) return l;
+      return {
+        ...l,
+        paidInstallments: nextPaidCount,
+        status: isFinished ? 'Paid Off' : 'Active',
+        history: [
+          ...l.history,
+          { period: `Cicilan ke-${nextPaidCount}`, date: today, amount: l.monthlyInstallment, method: 'Potong Gaji Bulanan' }
+        ]
+      };
+    }));
+
+    recordJournalEntry({
+      date: today,
+      ref: `${loan.id}-CICIL-${nextPaidCount}`,
+      description: `Potong Gaji Cicilan Kasbon ${loan.employeeName} (Ke-${nextPaidCount}/${loan.tenorMonths})`,
+      source: 'HR Loans Module',
+      lines: [
+        { accountCode: '6-1001', accountName: 'Beban Gaji & Tunjangan Staf Kantor', debit: loan.monthlyInstallment, credit: 0 },
+        { accountCode: '1-1202', accountName: 'Piutang Kasbon Karyawan', debit: 0, credit: loan.monthlyInstallment },
+      ]
+    });
+
+    showToast(`Cicilan ke-${nextPaidCount} kasbon ${loan.employeeName} berhasil dipotong.`);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-lg font-bold text-slate-900">Kasbon & Piutang Karyawan (Potong Gaji)</h3>
+          <p className="text-xs text-slate-500">Ringkasan plafon pinjaman staf/tukang, tenor cicilan bulanan, dan pemotongan gaji otomatis</p>
+        </div>
+        {canCreate && (
+          <button
+            onClick={() => setShowLoanModal(true)}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold text-sm shadow-sm"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Ajukan Kasbon Karyawan</span>
+          </button>
+        )}
+      </div>
+
+      {/* RINGKASAN KASBON KARYAWAN (4 KPI SUMMARY CARDS) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <div className="text-xs text-slate-500 mb-1">Total Plafon Kasbon Diberikan</div>
+          <div className="text-lg sm:text-xl font-extrabold font-mono text-slate-900">{formatIDR(loanSummary.totalDisbursed)}</div>
+          <div className="text-[11px] text-slate-500 mt-1">Akumulasi {loans.length} pengajuan kasbon</div>
+        </div>
+        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <div className="text-xs text-slate-500 mb-1">Total Sudah Dicicil / Potong Gaji</div>
+          <div className="text-lg sm:text-xl font-extrabold font-mono text-emerald-700">{formatIDR(loanSummary.totalPaid)}</div>
+          <div className="text-[11px] text-emerald-600 mt-1">
+            {loanSummary.totalDisbursed > 0 ? Math.round((loanSummary.totalPaid / loanSummary.totalDisbursed) * 100) : 0}% telah tertagih kembali
+          </div>
+        </div>
+        <div className="bg-slate-900 text-white p-4 rounded-2xl border border-slate-800 shadow-sm">
+          <div className="text-xs text-slate-300 mb-1">Total Sisa Piutang Kasbon Aktif</div>
+          <div className="text-lg sm:text-xl font-extrabold font-mono text-amber-400">{formatIDR(loanSummary.totalRemaining)}</div>
+          <div className="text-[11px] text-slate-400 mt-1">Saldo akun COA 1-1202</div>
+        </div>
+        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <div className="text-xs text-slate-500 mb-1">Karyawan dengan Cicilan Aktif</div>
+          <div className="text-lg sm:text-xl font-extrabold text-slate-900">{loanSummary.activeEmployeesCount} Orang</div>
+          <div className="text-[11px] text-slate-500 mt-1">
+            {loans.length - loanSummary.activeEmployeesCount} karyawan sudah lunas
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {loans.map(loan => {
+          const paidAmt = loan.paidInstallments * loan.monthlyInstallment;
+          const remainingAmt = Math.max(0, loan.totalLoan - paidAmt);
+          return (
+            <div key={loan.id} className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between space-y-4">
+              <div>
+                <div className="flex items-center justify-between text-xs mb-2">
+                  <span className="font-mono text-slate-500">{loan.id}</span>
+                  <span className={`px-2.5 py-0.5 rounded-full font-semibold ${
+                    loan.status === 'Paid Off' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'
+                  }`}>
+                    {loan.status === 'Paid Off' ? 'Lunas' : `Cicilan ${loan.paidInstallments}/${loan.tenorMonths}`}
+                  </span>
+                </div>
+                <h4 className="font-bold text-base text-slate-900">{loan.employeeName}</h4>
+                <p className="text-xs text-slate-500">{loan.position} • {loan.department}</p>
+                <p className="text-xs text-slate-600 mt-2 italic">"{loan.reason}"</p>
+
+                <div className="mt-4 pt-3 border-t border-slate-100 space-y-1.5 text-xs">
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Total Pinjaman:</span>
+                    <span className="font-mono font-semibold">{formatIDR(loan.totalLoan)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Cicilan / Bulan:</span>
+                    <span className="font-mono font-semibold text-slate-800">{formatIDR(loan.monthlyInstallment)}</span>
+                  </div>
+                  <div className="flex justify-between text-sm pt-1">
+                    <span className="font-semibold text-slate-700">Sisa Hutang:</span>
+                    <span className="font-mono font-bold text-rose-600">{formatIDR(remainingAmt)}</span>
+                  </div>
+                </div>
+              </div>
+
+              {loan.status !== 'Paid Off' && canApprove && (
+                <button
+                  onClick={() => handleRecordPayrollDeduction(loan)}
+                  className="w-full py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition"
+                >
+                  Catat Potong Gaji Bulan Ini ({formatIDR(loan.monthlyInstallment)})
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* MODAL AJUKAN KASBON */}
+      {showLoanModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
+              <h3 className="font-bold text-lg text-slate-900">Input Kasbon / Pinjaman Karyawan</h3>
+              <button onClick={() => setShowLoanModal(false)}><X className="w-5 h-5 text-slate-400" /></button>
+            </div>
+            <form onSubmit={handleCreateLoan} className="space-y-4 text-sm">
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Nama Karyawan</label>
+                <input required type="text" placeholder="Contoh: Bambang Suryono" value={loanForm.employeeName} onChange={e => setLoanForm({ ...loanForm, employeeName: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Jabatan</label>
+                  <input required type="text" placeholder="Drafter 3D" value={loanForm.position} onChange={e => setLoanForm({ ...loanForm, position: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Divisi</label>
+                  <select value={loanForm.department} onChange={e => setLoanForm({ ...loanForm, department: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl">
+                    <option value="Design Studio">Design Studio</option>
+                    <option value="Produksi">Produksi / Workshop</option>
+                    <option value="Operasional Proyek">Operasional Proyek</option>
+                    <option value="Kantor & Finance">Kantor & Finance</option>
+                  </select>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Nominal Pinjaman (Rp)</label>
+                  <input required type="number" placeholder="6000000" value={loanForm.totalLoan} onChange={e => setLoanForm({ ...loanForm, totalLoan: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Tenor Cicilan (Bulan)</label>
+                  <input required type="number" min="1" max="24" value={loanForm.tenorMonths} onChange={e => setLoanForm({ ...loanForm, tenorMonths: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                </div>
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Keperluan Pinjaman</label>
+                <input required type="text" placeholder="Biaya darurat keluarga" value={loanForm.reason} onChange={e => setLoanForm({ ...loanForm, reason: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setShowLoanModal(false)} className="px-4 py-2 rounded-xl border border-slate-300">Batal</button>
+                <button type="submit" className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold">Cairkan & Jurnal</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// 8. AKUNTANSI INTI: COA, JURNAL UMUM & REKONSILIASI REKENING KORAN OTOMATIS
+// ============================================================================
+
+function AccountingModule({ coa, setCoa, journals, recordJournalEntry, bankStatements, setBankStatements, canCreate, canApprove, showToast }) {
+  const [subTab, setSubTab] = useState('reconciliation'); // 'coa' | 'journals' | 'reconciliation'
+  const [showCoaModal, setShowCoaModal] = useState(false);
+  const [newAcc, setNewAcc] = useState({ code: '', name: '', category: 'Beban Operasional', normalBalance: 'Debit' });
+
+  const [showJournalModal, setShowJournalModal] = useState(false);
+  const [jrnForm, setJrnForm] = useState({
+    date: new Date().toISOString().split('T')[0],
+    ref: 'MEMO-2026-01',
+    description: '',
+    debitCode: '6-1003',
+    creditCode: '1-1002',
+    amount: ''
+  });
+
+  // Auto-Matching Engine for Bank Statement vs System Journals
+  const handleAutoMatchBank = () => {
+    let matchedCount = 0;
+    const updatedStatements = bankStatements.map(stmt => {
+      if (stmt.status === 'Matched') return stmt;
+
+      // Search journal entry affecting Bank BCA (1-1002) with exact same amount and direction
+      const foundJournal = journals.find(j => {
+        const bankLine = j.lines.find(l => l.accountCode === '1-1002');
+        if (!bankLine) return false;
+        const isCreditMatch = stmt.type === 'CR' && Number(bankLine.debit) === stmt.amount;
+        const isDebitMatch = stmt.type === 'DB' && Number(bankLine.credit) === stmt.amount;
+        return isCreditMatch || isDebitMatch;
+      });
+
+      if (foundJournal) {
+        matchedCount++;
+        return { ...stmt, status: 'Matched', matchedJournalId: foundJournal.id };
+      }
+      return stmt;
+    });
+
+    setBankStatements(updatedStatements);
+    showToast(`Auto-Matching selesai: ${matchedCount} mutasi rekening koran cocok otomatis dengan Jurnal Sistem!`);
+  };
+
+  // Auto-create Adjustment Journal for Unmatched Bank Admin Fee / Interest
+  const handleAdjustUnmatched = (stmt) => {
+    const desc = `Penyesuaian Rek. Koran: ${stmt.description}`;
+    recordJournalEntry({
+      date: stmt.date,
+      ref: stmt.id,
+      description: desc,
+      source: 'Bank Reconciliation',
+      lines: stmt.type === 'DB'
+        ? [
+            { accountCode: '6-1003', accountName: 'Beban Administrasi Bank & Operasional', debit: stmt.amount, credit: 0 },
+            { accountCode: '1-1002', accountName: 'Bank BCA Operasional (604-088-9921)', debit: 0, credit: stmt.amount },
+          ]
+        : [
+            { accountCode: '1-1002', accountName: 'Bank BCA Operasional (604-088-9921)', debit: stmt.amount, credit: 0 },
+            { accountCode: '4-1001', accountName: 'Pendapatan Lain-lain / Jasa Giro', debit: 0, credit: stmt.amount },
+          ]
+    });
+
+    setBankStatements(prev => prev.map(s =>
+      s.id === stmt.id ? { ...s, status: 'Matched', matchedJournalId: 'AUTO-ADJ' } : s
+    ));
+    showToast(`Jurnal penyesuaian otomatis dibuat untuk mutasi ${stmt.id}.`);
+  };
+
+  // Simulated CSV Bank Statement Upload Parser
+  const handleCsvUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      const text = evt.target?.result;
+      if (typeof text === 'string') {
+        const rows = text.split('\n').slice(1).filter(r => r.trim().length > 0);
+        if (rows.length > 0) {
+          const parsed = rows.map((row, idx) => {
+            const cols = row.split(',');
+            return {
+              id: `CSV-${Date.now()}-${idx}`,
+              date: cols[0]?.trim() || '2026-12-14',
+              description: cols[1]?.trim() || 'Mutasi Upload CSV',
+              type: (cols[2]?.trim().toUpperCase() === 'CR') ? 'CR' : 'DB',
+              amount: Number(cols[3]?.replace(/[^0-9]/g, '')) || 0,
+              status: 'Unmatched',
+              matchedJournalId: null
+            };
+          });
+          setBankStatements(prev => [...parsed, ...prev]);
+          showToast(`${parsed.length} baris mutasi dari file ${file.name} berhasil diimpor!`);
+        }
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  const handleAddCoa = (e) => {
+    e.preventDefault();
+    setCoa(prev => [...prev, { ...newAcc, subCategory: newAcc.category, balance: 0 }]);
+    setShowCoaModal(false);
+    setNewAcc({ code: '', name: '', category: 'Beban Operasional', normalBalance: 'Debit' });
+    showToast(`Akun COA baru ${newAcc.code} - ${newAcc.name} ditambahkan.`);
+  };
+
+  const handleManualJournal = (e) => {
+    e.preventDefault();
+    const amt = Number(jrnForm.amount) || 0;
+    const dAcc = coa.find(c => c.code === jrnForm.debitCode);
+    const cAcc = coa.find(c => c.code === jrnForm.creditCode);
+    if (!dAcc || !cAcc || amt <= 0) return;
+
+    recordJournalEntry({
+      date: jrnForm.date,
+      ref: jrnForm.ref,
+      description: jrnForm.description,
+      source: 'Manual Journal',
+      lines: [
+        { accountCode: dAcc.code, accountName: dAcc.name, debit: amt, credit: 0 },
+        { accountCode: cAcc.code, accountName: cAcc.name, debit: 0, credit: amt },
+      ]
+    });
+    setShowJournalModal(false);
+    setJrnForm({ ...jrnForm, description: '', amount: '' });
+    showToast('Jurnal umum manual berhasil diposting ke Buku Besar.');
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* SUB-NAVIGATION TABS */}
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-2 rounded-2xl border border-slate-200">
+        <div className="flex flex-wrap gap-1.5">
+          <button
+            onClick={() => setSubTab('reconciliation')}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition ${
+              subTab === 'reconciliation' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            Rekonsiliasi Rekening Koran Bank
+          </button>
+          <button
+            onClick={() => setSubTab('journals')}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition ${
+              subTab === 'journals' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            Jurnal Umum ({journals.length})
+          </button>
+          <button
+            onClick={() => setSubTab('coa')}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition ${
+              subTab === 'coa' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            Chart of Accounts / COA ({coa.length})
+          </button>
+        </div>
+      </div>
+
+      {/* TAB 1: REKONSILIASI REKENING KORAN OTOMATIS */}
+      {subTab === 'reconciliation' && (
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-4 bg-slate-50/70">
+            <div>
+              <h3 className="font-bold text-slate-900 text-base">Upload Rekening Koran & Auto-Matching Transaksi</h3>
+              <p className="text-xs text-slate-500">Validasi otomatis mutasi Bank BCA (CSV) terhadap Jurnal Umum sistem</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="cursor-pointer flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700">
+                <Upload className="w-4 h-4 text-blue-600" />
+                <span>Upload CSV Rekening Koran</span>
+                <input type="file" accept=".csv" onChange={handleCsvUpload} className="hidden" />
+              </label>
+              <button
+                onClick={handleAutoMatchBank}
+                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold shadow-sm"
+              >
+                <RefreshCw className="w-4 h-4" />
+                <span>Jalankan Auto-Match Otomatis</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm text-left">
+              <thead className="bg-slate-50 text-slate-600 text-xs uppercase border-b border-slate-200">
+                <tr>
+                  <th className="px-4 py-3">Tanggal</th>
+                  <th className="px-4 py-3">Keterangan Mutasi Bank (BCA)</th>
+                  <th className="px-4 py-3 text-center">Tipe</th>
+                  <th className="px-4 py-3 text-right">Nominal Mutasi</th>
+                  <th className="px-4 py-3 text-center">Status Validasi</th>
+                  <th className="px-4 py-3 text-right">Tindakan</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {bankStatements.map(stmt => (
+                  <tr key={stmt.id} className="hover:bg-slate-50">
+                    <td className="px-4 py-3 text-xs text-slate-600">{formatDate(stmt.date)}</td>
+                    <td className="px-4 py-3 font-medium text-slate-900 text-xs">{stmt.description}</td>
+                    <td className="px-4 py-3 text-center">
+                      <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                        stmt.type === 'CR' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'
+                      }`}>
+                        {stmt.type === 'CR' ? 'Kredit (Masuk)' : 'Debit (Keluar)'}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono font-bold text-slate-900">{formatIDR(stmt.amount)}</td>
+                    <td className="px-4 py-3 text-center">
+                      {stmt.status === 'Matched' ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-semibold">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>Cocok ({stmt.matchedJournalId})</span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-semibold">
+                          <Clock className="w-3.5 h-3.5" />
+                          <span>Belum Cocok</span>
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      {stmt.status !== 'Matched' && canApprove ? (
+                        <button
+                          onClick={() => handleAdjustUnmatched(stmt)}
+                          className="px-3 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium"
+                        >
+                          Buat Jurnal Penyesuaian
+                        </button>
+                      ) : (
+                        <span className="text-xs text-emerald-600 font-semibold">Tervalidasi</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: JURNAL UMUM */}
+      {subTab === 'journals' && (
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50/70">
+            <div>
+              <h3 className="font-bold text-slate-900 text-base">Jurnal Umum (General Journal)</h3>
+              <p className="text-xs text-slate-500">Gabungan jurnal otomatis dari modul operasional & jurnal penyesuaian manual</p>
+            </div>
+            {canCreate && (
+              <button
+                onClick={() => setShowJournalModal(true)}
+                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Input Jurnal Manual</span>
+              </button>
+            )}
+          </div>
+
+          <div className="divide-y divide-slate-200">
+            {journals.map(j => (
+              <div key={j.id} className="p-4 hover:bg-slate-50/60">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-slate-900 text-white">{j.id}</span>
+                    <span className="text-xs text-slate-500">{formatDate(j.date)}</span>
+                    <span className="text-xs font-semibold text-slate-900">{j.description}</span>
+                  </div>
+                  <span className="text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">{j.source}</span>
+                </div>
+                <table className="w-full text-xs">
+                  <tbody>
+                    {j.lines.map((line, idx) => (
+                      <tr key={idx} className="border-t border-slate-100">
+                        <td className="py-1.5 font-mono text-slate-500 w-24">{line.accountCode}</td>
+                        <td className={`py-1.5 ${line.credit > 0 ? 'pl-6 text-slate-600' : 'font-medium text-slate-900'}`}>
+                          {line.accountName}
+                        </td>
+                        <td className="py-1.5 text-right font-mono w-36 text-slate-900">
+                          {line.debit > 0 ? formatIDR(line.debit) : '-'}
+                        </td>
+                        <td className="py-1.5 text-right font-mono w-36 text-slate-700">
+                          {line.credit > 0 ? formatIDR(line.credit) : '-'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: CHART OF ACCOUNTS (COA) */}
+      {subTab === 'coa' && (
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50/70">
+            <div>
+              <h3 className="font-bold text-slate-900 text-base">Daftar Akun (Chart of Accounts - Standar Konstruksi & Interior)</h3>
+              <p className="text-xs text-slate-500">Kode akun terstruktur untuk pelaporan Neraca, Laba Rugi, dan SPT Tahunan</p>
+            </div>
+            {canCreate && (
+              <button
+                onClick={() => setShowCoaModal(true)}
+                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Tambah Akun COA</span>
+              </button>
+            )}
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm text-left">
+              <thead className="bg-slate-50 text-slate-600 text-xs uppercase border-b border-slate-200">
+                <tr>
+                  <th className="px-4 py-3">Kode Akun</th>
+                  <th className="px-4 py-3">Nama Akun</th>
+                  <th className="px-4 py-3">Kategori</th>
+                  <th className="px-4 py-3 text-center">Saldo Normal</th>
+                  <th className="px-4 py-3 text-right">Saldo Berjalan</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {coa.map(acc => (
+                  <tr key={acc.code} className="hover:bg-slate-50">
+                    <td className="px-4 py-3 font-mono text-xs font-bold text-slate-900">{acc.code}</td>
+                    <td className="px-4 py-3 font-medium text-slate-800">{acc.name}</td>
+                    <td className="px-4 py-3 text-xs">
+                      <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-medium">{acc.category}</span>
+                    </td>
+                    <td className="px-4 py-3 text-center text-xs text-slate-600">{acc.normalBalance}</td>
+                    <td className="px-4 py-3 text-right font-mono font-bold text-slate-900">{formatIDR(acc.balance)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL TAMBAH COA */}
+      {showCoaModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl">
+            <h3 className="font-bold text-lg text-slate-900 mb-4">Tambah Akun COA Baru</h3>
+            <form onSubmit={handleAddCoa} className="space-y-3 text-sm">
+              <div>
+                <label className="block font-medium mb-1">Kode Akun</label>
+                <input required type="text" placeholder="6-1006" value={newAcc.code} onChange={e => setNewAcc({ ...newAcc, code: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+              </div>
+              <div>
+                <label className="block font-medium mb-1">Nama Akun</label>
+                <input required type="text" placeholder="Beban Pemasaran & Pameran Interior" value={newAcc.name} onChange={e => setNewAcc({ ...newAcc, name: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-medium mb-1">Kategori</label>
+                  <select value={newAcc.category} onChange={e => setNewAcc({ ...newAcc, category: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl">
+                    <option value="Aset">Aset</option>
+                    <option value="Liabilitas">Liabilitas</option>
+                    <option value="Ekuitas">Ekuitas</option>
+                    <option value="Pendapatan">Pendapatan</option>
+                    <option value="HPP">HPP</option>
+                    <option value="Beban Operasional">Beban Operasional</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-medium mb-1">Saldo Normal</label>
+                  <select value={newAcc.normalBalance} onChange={e => setNewAcc({ ...newAcc, normalBalance: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl">
+                    <option value="Debit">Debit</option>
+                    <option value="Kredit">Kredit</option>
+                  </select>
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-3">
+                <button type="button" onClick={() => setShowCoaModal(false)} className="px-4 py-2 rounded-xl border border-slate-300">Batal</button>
+                <button type="submit" className="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 font-semibold">Simpan Akun</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL INPUT JURNAL MANUAL */}
+      {showJournalModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl">
+            <h3 className="font-bold text-lg text-slate-900 mb-4">Input Jurnal Umum Manual</h3>
+            <form onSubmit={handleManualJournal} className="space-y-3 text-sm">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-medium mb-1">Tanggal</label>
+                  <input required type="date" value={jrnForm.date} onChange={e => setJrnForm({ ...jrnForm, date: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                </div>
+                <div>
+                  <label className="block font-medium mb-1">No. Referensi</label>
+                  <input required type="text" value={jrnForm.ref} onChange={e => setJrnForm({ ...jrnForm, ref: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                </div>
+              </div>
+              <div>
+                <label className="block font-medium mb-1">Deskripsi Transaksi</label>
+                <input required type="text" placeholder="Contoh: Pembayaran sewa workshop bulan ini" value={jrnForm.description} onChange={e => setJrnForm({ ...jrnForm, description: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+              </div>
+              <div>
+                <label className="block font-medium mb-1">Akun Debit</label>
+                <select value={jrnForm.debitCode} onChange={e => setJrnForm({ ...jrnForm, debitCode: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl">
+                  {coa.map(c => <option key={c.code} value={c.code}>{c.code} - {c.name}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block font-medium mb-1">Akun Kredit</label>
+                <select value={jrnForm.creditCode} onChange={e => setJrnForm({ ...jrnForm, creditCode: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl">
+                  {coa.map(c => <option key={c.code} value={c.code}>{c.code} - {c.name}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block font-medium mb-1">Nominal (Rp)</label>
+                <input required type="number" placeholder="8000000" value={jrnForm.amount} onChange={e => setJrnForm({ ...jrnForm, amount: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+              </div>
+              <div className="flex justify-end gap-2 pt-3">
+                <button type="button" onClick={() => setShowJournalModal(false)} className="px-4 py-2 rounded-xl border border-slate-300">Batal</button>
+                <button type="submit" className="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 font-semibold">Posting Jurnal</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// 9. LAPORAN KEUANGAN LENGKAP & FORMAT SPT TAHUNAN BADAN (FORMULIR 1771)
+// ============================================================================
+
+function FinancialReportsModule({ coa }) {
+  const [reportType, setReportType] = useState('pnl'); // 'pnl' | 'balance' | 'cashflow' | 'spt1771'
+
+  const financials = useMemo(() => {
+    const byCat = (cat) => coa.filter(c => c.category === cat);
+    const sumCat = (cat) => byCat(cat).reduce((s, c) => s + (c.normalBalance === 'Kredit' && c.category === 'Aset' ? -c.balance : c.balance), 0);
+
+    const revenues = byCat('Pendapatan');
+    const totalRevenue = sumCat('Pendapatan');
+
+    const cogs = byCat('HPP');
+    const totalCogs = sumCat('HPP');
+    const grossProfit = totalRevenue - totalCogs;
+
+    const opex = byCat('Beban Operasional');
+    const totalOpex = sumCat('Beban Operasional');
+    const netProfitBeforeTax = grossProfit - totalOpex;
+
+    // Koreksi Fiskal Positif (e.g., Beban Representasi/Jamuan tanpa daftar nominatif 6-1005)
+    const fiscalPositiveAdj = coa.find(c => c.code === '6-1005')?.balance || 0;
+    const fiscalNetIncome = netProfitBeforeTax + fiscalPositiveAdj;
+    // PPh Badan Pasal 17 / UMKM Fasilitas Pasal 31E simulasi tarif efektif 11% - 22%
+    const estimatedCorpTax = Math.round(fiscalNetIncome * 0.11);
+    const netProfitAfterTax = netProfitBeforeTax - estimatedCorpTax;
+
+    const assets = byCat('Aset');
+    const totalAssets = sumCat('Aset');
+
+    const liabilities = byCat('Liabilitas');
+    const totalLiabilities = sumCat('Liabilitas');
+
+    const equities = byCat('Ekuitas');
+    const totalEquityBase = sumCat('Ekuitas');
+    const totalEquityWithCurrentEarnings = totalEquityBase + netProfitBeforeTax;
+
+    return {
+      revenues, totalRevenue,
+      cogs, totalCogs, grossProfit,
+      opex, totalOpex, netProfitBeforeTax,
+      fiscalPositiveAdj, fiscalNetIncome, estimatedCorpTax, netProfitAfterTax,
+      assets, totalAssets,
+      liabilities, totalLiabilities,
+      equities, totalEquityBase, totalEquityWithCurrentEarnings
+    };
+  }, [coa]);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-slate-200">
+        <div className="flex flex-wrap gap-1.5">
+          {[
+            { id: 'pnl', label: 'Laba Rugi (Profit & Loss)' },
+            { id: 'balance', label: 'Neraca (Balance Sheet)' },
+            { id: 'cashflow', label: 'Arus Kas (Cash Flow)' },
+            { id: 'spt1771', label: 'Format SPT Tahunan Badan (1771-I & Transkrip)' },
+          ].map(tab => (
+            <button
+              key={tab.id}
+              onClick={() => setReportType(tab.id)}
+              className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition ${
+                reportType === tab.id ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        <button
+          onClick={() => window.print()}
+          className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold"
+        >
+          <Printer className="w-4 h-4" />
+          <span>Cetak Laporan</span>
+        </button>
+      </div>
+
+      {/* 1. LAPORAN LABA RUGI */}
+      {reportType === 'pnl' && (
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-5">
+          <div className="border-b border-slate-200 pb-4">
+            <h3 className="text-lg font-bold text-slate-900">{COMPANY_PROFILE.name}</h3>
+            <p className="text-sm font-semibold text-amber-700">LAPORAN LABA RUGI (STATEMENT OF PROFIT OR LOSS)</p>
+            <p className="text-xs text-slate-500">Periode Berakhir 31 Desember 2026 (Dalam Rupiah)</p>
+          </div>
+
+          <div className="space-y-4 text-sm">
+            <div>
+              <div className="font-bold text-slate-900 bg-slate-50 px-3 py-2 rounded-lg">PENDAPATAN USAHA</div>
+              {financials.revenues.map(r => (
+                <div key={r.code} className="flex justify-between px-3 py-2 border-b border-slate-100">
+                  <span>{r.code} - {r.name}</span>
+                  <span className="font-mono">{formatIDR(r.balance)}</span>
+                </div>
+              ))}
+              <div className="flex justify-between px-3 py-2 font-bold text-slate-900">
+                <span>Total Pendapatan Usaha</span>
+                <span className="font-mono">{formatIDR(financials.totalRevenue)}</span>
+              </div>
+            </div>
+
+            <div>
+              <div className="font-bold text-slate-900 bg-slate-50 px-3 py-2 rounded-lg">HARGA POKOK PENJUALAN (HPP PROYEK INTERIOR)</div>
+              {financials.cogs.map(c => (
+                <div key={c.code} className="flex justify-between px-3 py-2 border-b border-slate-100">
+                  <span>{c.code} - {c.name}</span>
+                  <span className="font-mono">{formatIDR(c.balance)}</span>
+                </div>
+              ))}
+              <div className="flex justify-between px-3 py-2 font-bold text-rose-700">
+                <span>Total Harga Pokok Penjualan</span>
+                <span className="font-mono">({formatIDR(financials.totalCogs)})</span>
+              </div>
+            </div>
+
+            <div className="flex justify-between px-4 py-3 rounded-xl bg-emerald-50 border border-emerald-200 font-bold text-emerald-900 text-base">
+              <span>LABA KOTOR (GROSS PROFIT)</span>
+              <span className="font-mono">{formatIDR(financials.grossProfit)}</span>
+            </div>
+
+            <div>
+              <div className="font-bold text-slate-900 bg-slate-50 px-3 py-2 rounded-lg">BEBAN OPERASIONAL, UMUM & ADMINISTRASI</div>
+              {financials.opex.map(o => (
+                <div key={o.code} className="flex justify-between px-3 py-2 border-b border-slate-100">
+                  <span>{o.code} - {o.name}</span>
+                  <span className="font-mono">{formatIDR(o.balance)}</span>
+                </div>
+              ))}
+              <div className="flex justify-between px-3 py-2 font-bold text-rose-700">
+                <span>Total Beban Operasional</span>
+                <span className="font-mono">({formatIDR(financials.totalOpex)})</span>
+              </div>
+            </div>
+
+            <div className="flex justify-between px-4 py-3.5 rounded-xl bg-slate-900 text-white font-bold text-base">
+              <span>LABA BERSIH SEBELUM PAJAK (EBT)</span>
+              <span className="font-mono text-amber-400">{formatIDR(financials.netProfitBeforeTax)}</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 2. NERACA (BALANCE SHEET) */}
+      {reportType === 'balance' && (
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-5">
+          <div className="border-b border-slate-200 pb-4">
+            <h3 className="text-lg font-bold text-slate-900">{COMPANY_PROFILE.name}</h3>
+            <p className="text-sm font-semibold text-amber-700">LAPORAN POSISI KEUANGAN / NERACA (BALANCE SHEET)</p>
+            <p className="text-xs text-slate-500">Per 31 Desember 2026 (Dalam Rupiah)</p>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-sm">
+            {/* AKTIVA / ASET */}
+            <div className="border border-slate-200 rounded-xl p-4 space-y-2">
+              <div className="font-bold text-slate-900 bg-slate-100 px-3 py-2 rounded-lg">ASET (AKTIVA)</div>
+              {financials.assets.map(a => {
+                const val = a.normalBalance === 'Kredit' ? -a.balance : a.balance;
+                return (
+                  <div key={a.code} className="flex justify-between px-2 py-1.5 border-b border-slate-100 text-xs">
+                    <span>{a.code} - {a.name}</span>
+                    <span className="font-mono font-medium">{formatIDR(val)}</span>
+                  </div>
+                );
+              })}
+              <div className="flex justify-between px-3 py-2.5 bg-slate-900 text-white rounded-lg font-bold mt-2">
+                <span>TOTAL ASET</span>
+                <span className="font-mono text-amber-400">{formatIDR(financials.totalAssets)}</span>
+              </div>
+            </div>
+
+            {/* KEWAJIBAN & EKUITAS */}
+            <div className="border border-slate-200 rounded-xl p-4 space-y-3">
+              <div>
+                <div className="font-bold text-slate-900 bg-slate-100 px-3 py-2 rounded-lg mb-1">LIABILITAS (KEWAJIBAN)</div>
+                {financials.liabilities.map(l => (
+                  <div key={l.code} className="flex justify-between px-2 py-1.5 border-b border-slate-100 text-xs">
+                    <span>{l.code} - {l.name}</span>
+                    <span className="font-mono font-medium">{formatIDR(l.balance)}</span>
+                  </div>
+                ))}
+                <div className="flex justify-between px-2 py-2 font-bold text-xs text-slate-800">
+                  <span>Total Liabilitas</span>
+                  <span className="font-mono">{formatIDR(financials.totalLiabilities)}</span>
+                </div>
+              </div>
+
+              <div>
+                <div className="font-bold text-slate-900 bg-slate-100 px-3 py-2 rounded-lg mb-1">EKUITAS (MODAL)</div>
+                {financials.equities.map(eq => (
+                  <div key={eq.code} className="flex justify-between px-2 py-1.5 border-b border-slate-100 text-xs">
+                    <span>{eq.code} - {eq.name}</span>
+                    <span className="font-mono font-medium">{formatIDR(eq.balance)}</span>
+                  </div>
+                ))}
+                <div className="flex justify-between px-2 py-1.5 border-b border-slate-100 text-xs text-emerald-700 font-semibold">
+                  <span>Laba Tahun Berjalan</span>
+                  <span className="font-mono">{formatIDR(financials.netProfitBeforeTax)}</span>
+                </div>
+                <div className="flex justify-between px-2 py-2 font-bold text-xs text-slate-800">
+                  <span>Total Ekuitas</span>
+                  <span className="font-mono">{formatIDR(financials.totalEquityWithCurrentEarnings)}</span>
+                </div>
+              </div>
+
+              <div className="flex justify-between px-3 py-2.5 bg-slate-900 text-white rounded-lg font-bold">
+                <span>TOTAL LIABILITAS & EKUITAS</span>
+                <span className="font-mono text-amber-400">
+                  {formatIDR(financials.totalLiabilities + financials.totalEquityWithCurrentEarnings)}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 3. LAPORAN ARUS KAS (CASH FLOW) */}
+      {reportType === 'cashflow' && (
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-5 text-sm">
+          <div className="border-b border-slate-200 pb-4">
+            <h3 className="text-lg font-bold text-slate-900">{COMPANY_PROFILE.name}</h3>
+            <p className="text-sm font-semibold text-amber-700">LAPORAN ARUS KAS (METODE TIDAK LANGSUNG)</p>
+            <p className="text-xs text-slate-500">Periode Tahun Buku 2026</p>
+          </div>
+
+          <div className="space-y-4">
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+              <div className="font-bold text-slate-900">I. ARUS KAS DARI AKTIVITAS OPERASI</div>
+              <div className="flex justify-between"><span>Laba Bersih Sebelum Pajak</span><span className="font-mono">{formatIDR(financials.netProfitBeforeTax)}</span></div>
+              <div className="flex justify-between"><span>Penyesuaian Penyusutan Aset Tetap</span><span className="font-mono">{formatIDR(22400000)}</span></div>
+              <div className="flex justify-between"><span>Kenaikan Piutang Usaha Termin Proyek</span><span className="font-mono text-rose-600">({formatIDR(145000000)})</span></div>
+              <div className="flex justify-between"><span>Kenaikan Hutang Usaha Vendor & DP Proyek</span><span className="font-mono text-emerald-600">{formatIDR(92500000)}</span></div>
+              <div className="flex justify-between font-bold border-t border-slate-300 pt-2">
+                <span>Arus Kas Bersih dari Aktivitas Operasi</span>
+                <span className="font-mono">{formatIDR(financials.netProfitBeforeTax + 22400000 - 145000000 + 92500000)}</span>
+              </div>
+            </div>
+
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+              <div className="font-bold text-slate-900">II. ARUS KAS DARI AKTIVITAS INVESTASI</div>
+              <div className="flex justify-between"><span>Pembelian Mesin CNC & Peralatan Workshop</span><span className="font-mono text-rose-600">({formatIDR(85000000)})</span></div>
+            </div>
+
+            <div className="p-4 rounded-xl bg-slate-900 text-white flex justify-between font-bold text-base">
+              <span>SALDO KAS & SETARA KAS AKHIR PERIODE (BANK + KAS + PETTY CASH)</span>
+              <span className="font-mono text-amber-400">
+                {formatIDR(coa.filter(c => c.subCategory === 'Kas & Setara Kas').reduce((s, c) => s + c.balance, 0))}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 4. LAPORAN KEUANGAN FORMAT SPT TAHUNAN PPh BADAN (FORMULIR 1771-I & TRANSKRIP) */}
+      {reportType === 'spt1771' && (
+        <div className="bg-white rounded-2xl border-2 border-slate-800 shadow-sm p-6 space-y-6 text-xs">
+          <div className="border-b-2 border-slate-900 pb-4 flex flex-wrap justify-between items-start gap-4">
+            <div>
+              <div className="inline-block px-2.5 py-1 bg-slate-900 text-white font-bold text-[11px] mb-1">
+                KEMENTERIAN KEUANGAN RI — DIREKTORAT JENDERAL PAJAK
+              </div>
+              <h3 className="text-base font-extrabold text-slate-900">
+                TRANSKRIP KUTIPAN ELEMEN-ELEMEN DARI LAPORAN KEUANGAN (LAMPIRAN KHUSUS SPT TAHUNAN PPh BADAN 1771)
+              </h3>
+              <p className="text-slate-600 mt-1">
+                Nama Wajib Pajak: <strong>{COMPANY_PROFILE.name}</strong> | NPWP: <strong className="font-mono">{COMPANY_PROFILE.npwp}</strong> | Tahun Pajak: <strong>2026</strong>
+              </p>
+            </div>
+            <div className="border border-slate-900 px-3 py-2 text-center font-bold">
+              FORMULIR<br /><span className="text-base">1771 - I / 8A-2</span>
+            </div>
+          </div>
+
+          {/* BAGIAN A: ELEMEN NERACA SPT 1771 */}
+          <div>
+            <h4 className="font-bold bg-slate-900 text-white px-3 py-2 uppercase">
+              A. Elemen Neraca (Standar Pelaporan e-Form SPT Tahunan Badan)
+            </h4>
+            <div className="grid grid-cols-1 md:grid-cols-2 border border-slate-300 divide-y md:divide-y-0 md:divide-x divide-slate-300">
+              <div className="divide-y divide-slate-200">
+                <div className="flex justify-between px-3 py-2"><span>1. Kas dan Setara Kas</span><span className="font-mono font-semibold">{formatIDR(coa.filter(c => c.subCategory === 'Kas & Setara Kas').reduce((s, c) => s + c.balance, 0))}</span></div>
+                <div className="flex justify-between px-3 py-2"><span>2. Piutang Usaha (Termin Proyek)</span><span className="font-mono font-semibold">{formatIDR(coa.find(c => c.code === '1-1201')?.balance || 0)}</span></div>
+                <div className="flex justify-between px-3 py-2"><span>3. Piutang Lain-lain (Kasbon Karyawan)</span><span className="font-mono font-semibold">{formatIDR(coa.find(c => c.code === '1-1202')?.balance || 0)}</span></div>
+                <div className="flex justify-between px-3 py-2"><span>4. Persediaan Material Gudang</span><span className="font-mono font-semibold">{formatIDR(coa.find(c => c.code === '1-1301')?.balance || 0)}</span></div>
+                <div className="flex justify-between px-3 py-2"><span>5. Aset Tetap Bersih (Setelah Penyusutan)</span><span className="font-mono font-semibold">{formatIDR((coa.find(c => c.code === '1-2101')?.balance || 0) - (coa.find(c => c.code === '1-2109')?.balance || 0))}</span></div>
+                <div className="flex justify-between px-3 py-2.5 bg-slate-100 font-bold"><span>JUMLAH AKTIVA (1 s.d. 5)</span><span className="font-mono">{formatIDR(financials.totalAssets)}</span></div>
+              </div>
+
+              <div className="divide-y divide-slate-200">
+                <div className="flex justify-between px-3 py-2"><span>6. Hutang Usaha Vendor / Supplier</span><span className="font-mono font-semibold">{formatIDR(coa.find(c => c.code === '2-1101')?.balance || 0)}</span></div>
+                <div className="flex justify-between px-3 py-2"><span>7. Hutang Pajak (PPN & PPh)</span><span className="font-mono font-semibold">{formatIDR(coa.find(c => c.code === '2-1301')?.balance || 0)}</span></div>
+                <div className="flex justify-between px-3 py-2"><span>8. Pendapatan Diterima Dimuka (DP)</span><span className="font-mono font-semibold">{formatIDR(coa.find(c => c.code === '2-1201')?.balance || 0)}</span></div>
+                <div className="flex justify-between px-3 py-2"><span>9. Modal Saham Disetor</span><span className="font-mono font-semibold">{formatIDR(coa.find(c => c.code === '3-1001')?.balance || 0)}</span></div>
+                <div className="flex justify-between px-3 py-2"><span>10. Laba Ditahan & Laba Tahun Berjalan</span><span className="font-mono font-semibold">{formatIDR((coa.find(c => c.code === '3-2001')?.balance || 0) + financials.netProfitBeforeTax)}</span></div>
+                <div className="flex justify-between px-3 py-2.5 bg-slate-100 font-bold"><span>JUMLAH KEWAJIBAN & EKUITAS (6 s.d. 10)</span><span className="font-mono">{formatIDR(financials.totalLiabilities + financials.totalEquityWithCurrentEarnings)}</span></div>
+              </div>
+            </div>
+          </div>
+
+          {/* BAGIAN B: PENGHITUNGAN PENGHASILAN NETO FISKAL (FORMULIR 1771-I) */}
+          <div>
+            <h4 className="font-bold bg-slate-900 text-white px-3 py-2 uppercase">
+              B. Penghitungan Penghasilan Neto Komersial & Rekonsiliasi Fiskal (Lampiran 1771-I)
+            </h4>
+            <table className="w-full border-collapse border border-slate-300">
+              <tbody>
+                <tr className="border-b border-slate-200">
+                  <td className="px-3 py-2">1. Peredaran Usaha (Omzet Jasa Interior & Custom Furniture)</td>
+                  <td className="px-3 py-2 text-right font-mono font-semibold">{formatIDR(financials.totalRevenue)}</td>
+                </tr>
+                <tr className="border-b border-slate-200">
+                  <td className="px-3 py-2">2. Harga Pokok Penjualan (Material, Finishing, Upah Tukang, MEP)</td>
+                  <td className="px-3 py-2 text-right font-mono text-rose-700">({formatIDR(financials.totalCogs)})</td>
+                </tr>
+                <tr className="border-b border-slate-200">
+                  <td className="px-3 py-2">3. Biaya Usaha Lainnya (Beban Umum & Administrasi)</td>
+                  <td className="px-3 py-2 text-right font-mono text-rose-700">({formatIDR(financials.totalOpex)})</td>
+                </tr>
+                <tr className="border-b border-slate-200 bg-slate-50 font-bold">
+                  <td className="px-3 py-2">4. Penghasilan Neto Komersial Dalam Negeri (1 - 2 - 3)</td>
+                  <td className="px-3 py-2 text-right font-mono">{formatIDR(financials.netProfitBeforeTax)}</td>
+                </tr>
+                <tr className="border-b border-slate-200">
+                  <td className="px-3 py-2">5. Penyesuaian Fiskal Positif (Pasal 9 UU PPh — Beban Representasi/Jamuan Non-Nominatif)</td>
+                  <td className="px-3 py-2 text-right font-mono text-amber-800">+{formatIDR(financials.fiscalPositiveAdj)}</td>
+                </tr>
+                <tr className="border-b border-slate-200 bg-amber-50 font-bold text-slate-900">
+                  <td className="px-3 py-2.5">6. PENGHASILAN NETO FISKAL (Dasar Pengenaan PPh Badan)</td>
+                  <td className="px-3 py-2.5 text-right font-mono text-sm">{formatIDR(financials.fiscalNetIncome)}</td>
+                </tr>
+                <tr className="bg-slate-900 text-white font-bold">
+                  <td className="px-3 py-2.5">7. Estimasi PPh Badan Terutang (Fasilitas Pasal 31E UU PPh — Tarif Efektif 11%)</td>
+                  <td className="px-3 py-2.5 text-right font-mono text-amber-400 text-sm">{formatIDR(financials.estimatedCorpTax)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// 10. MANAJEMEN ROLE & HAK AKSES DINAMIS (CUSTOMIZABLE RBAC)
+// ============================================================================
+
+function RBACModule({ roles, setRoles, currentRoleId, canEdit, showToast }) {
+  const [selectedRoleId, setSelectedRoleId] = useState(roles[0]?.id);
+  const [newRoleName, setNewRoleName] = useState('');
+  const [newRoleDesc, setNewRoleDesc] = useState('');
+
+  const selectedRole = roles.find(r => r.id === selectedRoleId) || roles[0];
+  const actions = ['view', 'create', 'edit', 'delete', 'approve'];
+
+  const handleTogglePermission = (moduleId, action) => {
+    if (!canEdit) {
+      showToast('Role Anda saat ini tidak memiliki izin mengedit matriks hak akses.', 'error');
+      return;
+    }
+    setRoles(prev => prev.map(role => {
+      if (role.id !== selectedRole.id) return role;
+      const currentVal = Boolean(role.permissions?.[moduleId]?.[action]);
+      return {
+        ...role,
+        permissions: {
+          ...role.permissions,
+          [moduleId]: {
+            ...role.permissions[moduleId],
+            [action]: !currentVal
+          }
+        }
+      };
+    }));
+  };
+
+  const handleAddRole = (e) => {
+    e.preventDefault();
+    if (!canEdit || !newRoleName.trim()) return;
+    const id = newRoleName.toLowerCase().replace(/[^a-z0-9]/g, '_') + '_' + Math.floor(Math.random() * 99);
+    const created = {
+      id,
+      name: newRoleName.trim(),
+      description: newRoleDesc.trim() || 'Role kustom perusahaan.',
+      permissions: Object.fromEntries(MODULES_LIST.map(m => [
+        m.id,
+        { view: m.id === 'dashboard', create: false, edit: false, delete: false, approve: false }
+      ]))
+    };
+    setRoles(prev => [...prev, created]);
+    setSelectedRoleId(created.id);
+    setNewRoleName('');
+    setNewRoleDesc('');
+    showToast(`Role baru "${created.name}" berhasil ditambahkan! Silakan atur centang aksesnya.`);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-lg font-bold text-slate-900">Pengaturan Role & Matriks Hak Akses (Customizable RBAC)</h3>
+          <p className="text-xs text-slate-500">Edit hak akses View, Create, Edit, Delete, Approve per modul atau tambahkan role baru</p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* LEFT: LIST OF ROLES + ADD NEW ROLE FORM */}
+        <div className="space-y-4">
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-2">
+            <div className="text-xs font-bold uppercase text-slate-500 px-1 mb-2">Daftar Role Aktif ({roles.length})</div>
+            {roles.map(role => {
+              const isSelected = role.id === selectedRole?.id;
+              return (
+                <button
+                  key={role.id}
+                  onClick={() => setSelectedRoleId(role.id)}
+                  className={`w-full text-left p-3 rounded-xl border transition ${
+                    isSelected
+                      ? 'bg-slate-900 text-white border-slate-900'
+                      : 'bg-slate-50 text-slate-800 border-slate-200 hover:border-amber-400'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-sm">{role.name}</span>
+                    {role.id === currentRoleId && (
+                      <span className="px-2 py-0.5 rounded bg-amber-500 text-slate-950 text-[10px] font-bold">Aktif</span>
+                    )}
+                  </div>
+                  <p className={`text-xs mt-1 line-clamp-2 ${isSelected ? 'text-slate-300' : 'text-slate-500'}`}>
+                    {role.description}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+
+          {canEdit && (
+            <form onSubmit={handleAddRole} className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 text-sm">
+              <div className="font-bold text-slate-900">Tambah Role Baru</div>
+              <input
+                required
+                type="text"
+                placeholder="Nama Role (misal: Estimator / Kepala Studio)"
+                value={newRoleName}
+                onChange={e => setNewRoleName(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs"
+              />
+              <input
+                type="text"
+                placeholder="Deskripsi singkat tanggung jawab"
+                value={newRoleDesc}
+                onChange={e => setNewRoleDesc(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs"
+              />
+              <button type="submit" className="w-full py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold text-xs">
+                + Tambahkan Role
+              </button>
+            </form>
+          )}
+        </div>
+
+        {/* RIGHT: PERMISSION MATRIX TABLE */}
+        <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="p-5 border-b border-slate-200 bg-slate-50/70">
+            <h4 className="font-bold text-slate-900 text-base">
+              Matriks Izin Modul untuk Role: <span className="text-amber-600">{selectedRole?.name}</span>
+            </h4>
+            <p className="text-xs text-slate-500 mt-0.5">{selectedRole?.description}</p>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm text-left">
+              <thead className="bg-slate-50 text-slate-600 text-xs uppercase border-b border-slate-200">
+                <tr>
+                  <th className="px-4 py-3">Modul Sistem</th>
+                  {actions.map(act => (
+                    <th key={act} className="px-3 py-3 text-center capitalize">{act}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {MODULES_LIST.map(mod => (
+                  <tr key={mod.id} className="hover:bg-slate-50">
+                    <td className="px-4 py-3 font-medium text-slate-900 text-xs sm:text-sm">{mod.label}</td>
+                    {actions.map(act => {
+                      const checked = Boolean(selectedRole?.permissions?.[mod.id]?.[act]);
+                      return (
+                        <td key={act} className="px-3 py-3 text-center">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            disabled={!canEdit}
+                            onChange={() => handleTogglePermission(mod.id, act)}
+                            className="w-4 h-4 rounded accent-amber-500 cursor-pointer"
+                          />
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// 11. SUPABASE CLOUD & VERCEL DEPLOYMENT CONFIGURATION MODAL
+// ============================================================================
+
+function CloudDeploymentModal({ config, setConfig, stateSnapshot, onClose, showToast }) {
+  const [urlInput, setUrlInput] = useState(config.url);
+  const [keyInput, setKeyInput] = useState(config.anonKey);
+  const [isSyncing, setIsSyncing] = useState(false);
+
+  const copyTextWithFallback = async (text, successMsg) => {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        showToast(successMsg);
+        return;
+      }
+      throw new Error('Clipboard API blocked');
+    } catch (_) {
+      try {
+        const textArea = document.createElement('textarea');
+        textArea.value = text;
+        textArea.style.position = 'fixed';
+        textArea.style.left = '-999999px';
+        textArea.style.top = '-999999px';
+        document.body.appendChild(textArea);
+        textArea.focus();
+        textArea.select();
+        const copied = document.execCommand('copy');
+        document.body.removeChild(textArea);
+        if (copied) {
+          showToast(successMsg);
+        } else {
+          showToast('Silakan pilih dan salin teks secara manual (Ctrl+C).', 'error');
+        }
+      } catch (err) {
+        showToast('Silakan pilih dan salin teks secara manual (Ctrl+C).', 'error');
+      }
+    }
+  };
+
+  const handleCopySQL = () => {
+    copyTextWithFallback(
+      SUPABASE_SQL_SCHEMA,
+      'Skema SQL PostgreSQL lengkap berhasil disalin ke clipboard!'
+    );
+  };
+
+  const handleCopyPackageJson = () => {
+    const pkgJson = JSON.stringify({
+      name: "arae-core-erp",
+      private: true,
+      version: "1.0.0",
+      type: "module",
+      scripts: {
+        dev: "vite",
+        build: "vite build",
+        preview: "vite preview"
+      },
+      dependencies: {
+        "lucide-react": "^0.460.0",
+        "react": "^18.3.1",
+        "react-dom": "^18.3.1"
+      },
+      devDependencies: {
+        "@vitejs/plugin-react": "^4.3.4",
+        "autoprefixer": "^10.4.20",
+        "postcss": "^8.4.49",
+        "tailwindcss": "^3.4.15",
+        "vite": "^6.0.0"
+      }
+    }, null, 2);
+    copyTextWithFallback(
+      pkgJson,
+      'Konfigurasi package.json siap Vercel berhasil disalin!'
+    );
+  };
+
+  const handleTestAndSyncSupabase = async () => {
+    if (!urlInput.trim() || !keyInput.trim()) {
+      showToast('Masukkan URL dan Anon Key Supabase terlebih dahulu.', 'error');
+      return;
+    }
+    setIsSyncing(true);
+    try {
+      const cleanUrl = urlInput.trim().replace(/\/$/, '');
+      const res = await fetch(`${cleanUrl}/rest/v1/projects?select=id&limit=1`, {
+        headers: {
+          apikey: keyInput.trim(),
+          Authorization: `Bearer ${keyInput.trim()}`
+        }
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+      // Push initial seed data if connected
+      await fetch(`${cleanUrl}/rest/v1/clients`, {
+        method: 'POST',
+        headers: {
+          apikey: keyInput.trim(),
+          Authorization: `Bearer ${keyInput.trim()}`,
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=merge-duplicates'
+        },
+        body: JSON.stringify(stateSnapshot.clients.map(c => ({
+          id: c.id, name: c.name, pic_name: c.picName, category: c.category,
+          phone: c.phone, email: c.email, npwp: c.npwp, address: c.address, notes: c.notes
+        })))
+      });
+
+      setConfig({
+        url: cleanUrl,
+        anonKey: keyInput.trim(),
+        isConnected: true,
+        mode: 'Supabase Cloud Live'
+      });
+      showToast('Koneksi Supabase berhasil diverifikasi & data awal tersinkronisasi!');
+    } catch (err) {
+      showToast(`Gagal terhubung ke Supabase (${err.message}). Pastikan SQL Schema sudah dijalankan.`, 'error');
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  const handleSaveConnection = (e) => {
+    e.preventDefault();
+    if (!urlInput.trim() || !keyInput.trim()) {
+      setConfig({ url: '', anonKey: '', isConnected: false, mode: 'Demo / Offline Mode' });
+      showToast('Berjalan dalam Mode Demo / Offline penuh.');
+      onClose();
+      return;
+    }
+    setConfig({
+      url: urlInput.trim(),
+      anonKey: keyInput.trim(),
+      isConnected: true,
+      mode: 'Supabase Cloud Live'
+    });
+    showToast('Konfigurasi kredensial Supabase tersimpan!');
+    onClose();
+  };
+
+  return (
+    <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+      <div className="bg-white rounded-2xl max-w-3xl w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto space-y-5">
+        <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+          <div className="flex items-center gap-2.5">
+            <Database className="w-5 h-5 text-emerald-600" />
+            <div>
+              <h3 className="font-bold text-lg text-slate-900">Panduan Deployment Vercel & Koneksi Supabase</h3>
+              <p className="text-xs text-slate-500">Arsitektur siap produksi untuk akses multi-user tim kantor & lapangan</p>
+            </div>
+          </div>
+          <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-700"><X className="w-5 h-5" /></button>
+        </div>
+
+        {/* VERCEL DEPLOYMENT STEPS */}
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-xs text-amber-950 space-y-2">
+          <div className="flex items-center justify-between">
+            <div className="font-bold text-sm">1. Langkah Deploy ke Vercel (5 Menit Online)</div>
+            <button
+              onClick={handleCopyPackageJson}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              <span>Salin package.json</span>
+            </button>
+          </div>
+          <ol className="list-decimal list-inside space-y-1 text-amber-900 leading-relaxed">
+            <li>Buat project baru di <strong>Supabase.com</strong> → buka menu <strong>SQL Editor</strong> → klik <strong>Salin Script SQL</strong> di bawah lalu klik <strong>Run</strong>.</li>
+            <li>Siapkan folder project React Vite di komputer Anda, simpan kode aplikasi ini sebagai <code>src/App.jsx</code>, dan gunakan <code>package.json</code> di atas, lalu push ke <strong>GitHub</strong>.</li>
+            <li>Buka <strong>Vercel.com</strong> → klik <strong>Add New Project</strong> → pilih repository GitHub Anda.</li>
+            <li>Pada bagian <strong>Environment Variables</strong> di Vercel, tambahkan <code>VITE_SUPABASE_URL</code> dan <code>VITE_SUPABASE_ANON_KEY</code> (dari menu <em>Project Settings → API</em> di Supabase), lalu klik <strong>Deploy</strong>.</li>
+          </ol>
+        </div>
+
+        {/* ENVIRONMENT VARIABLES FORM */}
+        <form onSubmit={handleSaveConnection} className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3 text-xs">
+          <div className="font-bold text-slate-900 text-sm">2. Uji Koneksi & Sinkronisasi Langsung ke Supabase</div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">VITE_SUPABASE_URL</label>
+              <input
+                type="text"
+                placeholder="https://xyzcompany.supabase.co"
+                value={urlInput}
+                onChange={e => setUrlInput(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white font-mono"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">VITE_SUPABASE_ANON_KEY</label>
+              <input
+                type="password"
+                placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6..."
+                value={keyInput}
+                onChange={e => setKeyInput(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white font-mono"
+              />
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <span className="text-slate-500">Aplikasi otomatis membaca variabel Vercel saat di-hosting.</span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={isSyncing}
+                onClick={handleTestAndSyncSupabase}
+                className="px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold disabled:opacity-50"
+              >
+                {isSyncing ? 'Menguji Koneksi...' : 'Test & Sync Data Awal'}
+              </button>
+              <button type="submit" className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">
+                Simpan Konfigurasi
+              </button>
+            </div>
+          </div>
+        </form>
+
+        {/* POSTGRESQL DDL SCHEMA */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <div className="font-bold text-slate-900 text-sm">3. Skema Database PostgreSQL Lengkap (Supabase SQL Editor)</div>
+            <button
+              onClick={handleCopySQL}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              <span>Salin Script SQL</span>
+            </button>
+          </div>
+          <pre className="bg-slate-950 text-emerald-400 p-4 rounded-xl text-[11px] font-mono overflow-x-auto max-h-60 leading-relaxed">
+            {SUPABASE_SQL_SCHEMA}
+          </pre>
+        </div>
+      </div>
+    </div>
+  );
+}
