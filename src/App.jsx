@@ -1678,6 +1678,8 @@ const [users, setUsers] = useState(() => {
             <RBACModule
               roles={roles}
               setRoles={setRoles}
+              users={users}
+              setUsers={setUsers}
               currentRoleId={currentRoleId}
               canEdit={can('rbac', 'edit')}
               showToast={showToast}
