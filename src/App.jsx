@@ -1072,7 +1072,14 @@ export default function App() {
   // RBAC State (Customizable Roles & Permissions)
   const [roles, setRoles] = useState(INITIAL_ROLES);
   const [currentRoleId, setCurrentRoleId] = useState('direksi');
-
+const [users, setUsers] = useState(() => {
+    try {
+      const saved = localStorage.getItem('arae_core_users');
+      return saved ? JSON.parse(saved) : [];
+    } catch (_) {
+      return [];
+    }
+  });
   // Core ERP & Financial States
   const [coa, setCoa] = useState(INITIAL_COA.map(acc => ({ ...acc, balance: 0 })));
   const [clients, setClients] = useState([]);
