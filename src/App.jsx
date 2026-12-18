@@ -941,6 +941,24 @@ export default function App() {
     }
   });
 
+  const [companyLogo, setCompanyLogo] = useState(() => {
+    try { return localStorage.getItem('arae_core_logo') || ''; } catch (_) { return ''; }
+  });
+  const handleUploadLogo = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const dataUrl = ev.target?.result;
+      if (typeof dataUrl === 'string') {
+        setCompanyLogo(dataUrl);
+        try { localStorage.setItem('arae_core_logo', dataUrl); } catch (_) {}
+        showToast('Logo perusahaan berhasil diperbarui!');
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handleThemeChange = (nextTheme) => {
     setUiTheme(nextTheme);
     try {
