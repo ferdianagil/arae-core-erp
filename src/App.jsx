@@ -1492,6 +1492,7 @@ export default function App() {
               kpis={kpis}
               projects={projects}
               invoices={invoices}
+              journals={journals}
               pcWallets={pcWallets}
               purchaseOrders={purchaseOrders}
               inventory={inventory}
