@@ -55,17 +55,17 @@ function terbilang(angka) {
 // ============================================================================
 
 const COMPANY_PROFILE = {
-  name: 'PT ARSITEKTURA RUANG KREATIF',
-  tagline: 'Interior Design, Custom Furniture & Build Contractor',
-  npwp: '03.482.910.4-416.000',
-  address: 'Jl. Boulevard Alam Sutera Kav. 28 No. 12, Tangerang Selatan, Banten 15325',
-  phone: '(021) 5312-8890',
+  name: 'PT Arae Inovasi Indonesia',
+  tagline: 'Interior Design & Build',
+  npwp: '96.313.958.9-452.000',
+  address: 'JL. Raya Siliwangi KM 3.1 Blok A No.4 Pasar Kemis, Tangerang 15133',
+  phone: '021-5989 2222',
   email: 'finance@arsitektura-ruang.co.id',
-  bankName: 'Bank Central Asia (BCA) - KCU Alam Sutera',
-  bankAccount: '604-088-9921',
-  bankHolder: 'PT Arsitektura Ruang Kreatif',
-  directorName: 'Ir. Hendra Wijaya, IAI',
-  financeManager: 'Clarissa Putri, S.E., Ak.'
+  bankName: 'Bank Mandiri - KCP Tangerang Taman Borobudur',
+  bankAccount: '176-00-0198255-0',
+  bankHolder: 'PT Arae Inovasi Indonesia',
+  directorName: 'Teguh Prabowo',
+  financeManager: 'Ferdian Agil Denny'
 };
 
 const MODULES_LIST = [
