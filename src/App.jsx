@@ -1206,6 +1206,35 @@ export default function App() {
     <div className={`min-h-screen ${activeTheme.shellBg} theme-${uiTheme} flex flex-col md:flex-row font-sans antialiased transition-colors duration-200 selection:bg-stone-900 selection:text-white`}>
       {/* PRINT STYLES & THEME SURFACE OVERRIDES */}
       <style>{`
+
+      /* Global Typography Readability Boost */
+        body {
+          font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+          -webkit-font-smoothing: antialiased;
+          text-rendering: optimizeLegibility;
+        }
+        .text-xs {
+          font-size: 0.8125rem !important; /* 13px instead of 12px */
+          line-height: 1.35 !important;
+        }
+        .text-\[11px\] {
+          font-size: 0.75rem !important; /* 12px instead of 11px */
+        }
+        .text-stone-400, .text-slate-400 {
+          color: #57534E !important;
+        }
+        .text-stone-500, .text-slate-500 {
+          color: #44403C !important;
+        }
+        .font-medium {
+          font-weight: 600 !important;
+        }
+        .theme-obsidian .text-stone-400,
+        .theme-obsidian .text-slate-400,
+        .theme-obsidian .text-stone-500,
+        .theme-obsidian .text-slate-500 {
+          color: #D4D4D8 !important;
+        }
         /* Dark Studio Obsidian Surface Adaptation */
         .theme-obsidian .bg-white {
           background-color: #18181B !important;
