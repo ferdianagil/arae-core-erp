@@ -1261,6 +1261,68 @@ const [users, setUsers] = useState(() => {
     { id: 'rbac', label: 'Role & Hak Akses', icon: ShieldCheck },
   ].filter(item => can(item.id, 'view'));
 
+  if (!loggedInUser) {
+    return (
+      <div className="min-h-screen bg-[#FAF9F6] flex items-center justify-center p-4 font-sans">
+        <div className="w-full max-w-md bg-white border border-stone-200 rounded-2xl shadow-xl p-8 space-y-6">
+          <div className="flex flex-col items-center text-center space-y-2">
+            {companyLogo ? (
+              <img src={companyLogo} alt="Logo" className="w-16 h-16 rounded-xl object-contain bg-white border border-stone-200 p-1 shadow-sm" />
+            ) : (
+              <div className="w-14 h-14 rounded-xl bg-stone-900 text-[#E6C79C] flex items-center justify-center font-bold text-xl shadow-sm">
+                AC
+              </div>
+            )}
+            <h1 className="text-xl font-bold text-stone-900 tracking-tight">ARAE CORE</h1>
+            <p className="text-xs text-stone-500">{COMPANY_PROFILE.name}</p>
+          </div>
+
+          <form onSubmit={handleLogin} className="space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 mb-1.5">Username / Email</label>
+              <input
+                required
+                type="text"
+                placeholder="Masukkan username atau email"
+                value={loginUsername}
+                onChange={(e) => setLoginUsername(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 mb-1.5">Password</label>
+              <input
+                required
+                type="password"
+                placeholder="Masukkan password"
+                value={loginPassword}
+                onChange={(e) => setLoginPassword(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900"
+              />
+            </div>
+
+            {loginError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+                {loginError}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              className="w-full py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-semibold text-sm transition shadow-sm"
+            >
+              Masuk ke Dashboard
+            </button>
+          </form>
+
+          <p className="text-center text-[11px] text-stone-400">
+            Sistem Keuangan Terintegrasi • Hubungi Direksi jika lupa password
+          </p>
+        </div>
+      </div>
+    );
+  }
+  
   return (
     <div className={`min-h-screen ${activeTheme.shellBg} theme-${uiTheme} flex flex-col md:flex-row font-sans antialiased transition-colors duration-200 selection:bg-stone-900 selection:text-white`}>
       {/* PRINT STYLES & THEME SURFACE OVERRIDES */}
