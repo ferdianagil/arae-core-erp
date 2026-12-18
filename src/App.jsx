@@ -1341,9 +1341,26 @@ export default function App() {
       {/* SIDEBAR NAVIGATION (DYNAMIC STUDIO THEME) */}
       <aside className={`hidden md:flex md:w-64 md:flex-col ${activeTheme.sidebarBg} border-r shrink-0 transition-colors duration-200`}>
         <div className="px-6 py-5 border-b border-current/10 flex items-center gap-3">
-          <div className={`w-9 h-9 rounded-lg ${activeTheme.brandBadge} flex items-center justify-center font-semibold tracking-wider text-sm shadow-sm`}>
-            AC
-          </div>
+         <label
+            title="Klik untuk mengunggah / ganti logo asli perusahaan (PNG/JPG/SVG)"
+            className="relative group cursor-pointer shrink-0"
+          >
+            {companyLogo ? (
+              <img
+                src={companyLogo}
+                alt="Logo Perusahaan"
+                className="w-10 h-10 rounded-lg object-contain bg-white p-0.5 border border-current/15 shadow-sm"
+              />
+            ) : (
+              <div className={`w-10 h-10 rounded-lg ${activeTheme.brandBadge} flex items-center justify-center font-bold tracking-wider text-sm shadow-sm`}>
+                AC
+              </div>
+            )}
+            <span className="absolute inset-0 rounded-lg bg-black/55 opacity-0 group-hover:opacity-100 flex items-center justify-center transition">
+              <Upload className="w-3.5 h-3.5 text-white" />
+            </span>
+            <input type="file" accept="image/*" onChange={handleUploadLogo} className="hidden" />
+          </label>
           <div>
             <h1 className={`font-semibold ${activeTheme.brandText} tracking-wide text-sm leading-tight`}>ARAE CORE</h1>
             <p className="text-[11px] opacity-60 tracking-tight">Interior Design & Build</p>
