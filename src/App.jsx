@@ -5814,13 +5814,46 @@ function FinancialReportsModule({ coa }) {
 // 10. MANAJEMEN ROLE & HAK AKSES DINAMIS (CUSTOMIZABLE RBAC)
 // ============================================================================
 
-function RBACModule({ roles, setRoles, currentRoleId, canEdit, showToast }) {
+function RBACModule({ roles, setRoles, users = [], setUsers, currentRoleId, canEdit, showToast }) {
   const [selectedRoleId, setSelectedRoleId] = useState(roles[0]?.id);
   const [newRoleName, setNewRoleName] = useState('');
   const [newRoleDesc, setNewRoleDesc] = useState('');
+  const [newUserName, setNewUserName] = useState('');
+  const [newUserEmail, setNewUserEmail] = useState('');
+  const [newUserRoleId, setNewUserRoleId] = useState(roles[0]?.id || 'direksi');
 
   const selectedRole = roles.find(r => r.id === selectedRoleId) || roles[0];
   const actions = ['view', 'create', 'edit', 'delete', 'approve'];
+
+  const handleAddUser = (e) => {
+    e.preventDefault();
+    if (!canEdit || !newUserName.trim()) return;
+    const newUser = {
+      id: `USR-${Date.now()}`,
+      name: newUserName.trim(),
+      email: newUserEmail.trim() || '-',
+      roleId: newUserRoleId,
+      createdAt: new Date().toISOString().split('T')[0],
+    };
+    const updated = [newUser, ...users];
+    setUsers(updated);
+    try {
+      localStorage.setItem('arae_core_users', JSON.stringify(updated));
+    } catch (_) {}
+    setNewUserName('');
+    setNewUserEmail('');
+    showToast(`Pengguna "${newUser.name}" berhasil ditambahkan.`);
+  };
+
+  const handleDeleteUser = (userId) => {
+    if (!canEdit) return;
+    const updated = users.filter(u => u.id !== userId);
+    setUsers(updated);
+    try {
+      localStorage.setItem('arae_core_users', JSON.stringify(updated));
+    } catch (_) {}
+    showToast('Pengguna berhasil dihapus.');
+  };
 
   const handleTogglePermission = (moduleId, action) => {
     if (!canEdit) {
