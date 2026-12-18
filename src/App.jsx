@@ -1692,12 +1692,52 @@ export default function App() {
 // 1. DASHBOARD MODULE (DILENGKAPI KPI TOTAL REVENUE & ARUS PENDAPATAN)
 // ============================================================================
 
-function DashboardModule({ kpis, projects, invoices, pcWallets, purchaseOrders, inventory, companyLoans, employeeLoans, onNavigate }) {
+function DashboardModule({ kpis, projects, invoices, journals = [], pcWallets, purchaseOrders, inventory, companyLoans, employeeLoans, onNavigate }) {
+  const [periodMode, setPeriodMode] = useState('year'); // 'month' | 'year'
+  const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+  const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
+
+  const MONTHS = [
+    { value: 1, label: 'Januari' }, { value: 2, label: 'Februari' }, { value: 3, label: 'Maret' },
+    { value: 4, label: 'April' }, { value: 5, label: 'Mei' }, { value: 6, label: 'Juni' },
+    { value: 7, label: 'Juli' }, { value: 8, label: 'Agustus' }, { value: 9, label: 'September' },
+    { value: 10, label: 'Oktober' }, { value: 11, label: 'November' }, { value: 12, label: 'Desember' },
+  ];
+
+  const isInPeriod = (dateStr) => {
+    if (!dateStr) return false;
+    const d = new Date(dateStr);
+    if (d.getFullYear() !== Number(selectedYear)) return false;
+    if (periodMode === 'month') return d.getMonth() + 1 === Number(selectedMonth);
+    return true;
+  };
+
+  // Filtered Revenue, Cost (HPP + Beban), and Cash-In based on selected Month/Year
+  const periodStats = useMemo(() => {
+    let revenue = 0;
+    let cost = 0;
+
+    journals.filter(j => isInPeriod(j.date)).forEach(j => {
+      (j.lines || []).forEach(line => {
+        if (line.accountCode?.startsWith('4-')) {
+          revenue += (Number(line.credit) || 0) - (Number(line.debit) || 0);
+        } else if (line.accountCode?.startsWith('5-') || line.accountCode?.startsWith('6-')) {
+          cost += (Number(line.debit) || 0) - (Number(line.credit) || 0);
+        }
+      });
+    });
+
+    const cashIn = invoices
+      .filter(i => i.paidAmount > 0 && isInPeriod(i.paidDate || i.issueDate))
+      .reduce((s, i) => s + (Number(i.paidAmount) || 0), 0);
+
+    return { revenue, cost, cashIn, netMargin: revenue - cost };
+  }, [journals, invoices, periodMode, selectedYear, selectedMonth]);
+
   const lowStockItems = inventory.filter(item => item.stock <= item.minStock);
   const unpaidInvoices = invoices.filter(i => i.status !== 'Paid');
-  const netOperatingMargin = kpis.totalRevenueCOA - kpis.totalCostCOA;
+  const netOperatingMargin = periodStats.netMargin;
   const revenueCollectionRate = kpis.totalContract > 0 ? Math.round((kpis.totalCollected / kpis.totalContract) * 100) : 0;
-
   return (
     <div className="space-y-6">
       {/* TOP KPI CARDS (CLEAN MINIMALIST ARCHITECTURAL STYLE) */}
@@ -1759,7 +1799,53 @@ function DashboardModule({ kpis, projects, invoices, pcWallets, purchaseOrders, 
           </div>
         </div>
       </div>
-
+      
+{/* FILTER RINGKASAN PER BULAN / PER TAHUN */}
+      <div className="bg-white rounded-xl border border-stone-200/80 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-xs font-bold text-stone-800">
+          <SlidersHorizontal className="w-4 h-4 text-stone-500" />
+          <span>Filter Periode Ringkasan:</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-lg border border-stone-200 overflow-hidden text-xs font-semibold">
+            <button
+              type="button"
+              onClick={() => setPeriodMode('month')}
+              className={`px-3 py-1.5 transition ${periodMode === 'month' ? 'bg-stone-900 text-white' : 'bg-stone-50 text-stone-600 hover:bg-stone-100'}`}
+            >
+              Per Bulan
+            </button>
+            <button
+              type="button"
+              onClick={() => setPeriodMode('year')}
+              className={`px-3 py-1.5 transition ${periodMode === 'year' ? 'bg-stone-900 text-white' : 'bg-stone-50 text-stone-600 hover:bg-stone-100'}`}
+            >
+              Per Tahun
+            </button>
+          </div>
+          {periodMode === 'month' && (
+            <select
+              value={selectedMonth}
+              onChange={(e) => setSelectedMonth(Number(e.target.value))}
+              className="px-2.5 py-1.5 rounded-lg border border-stone-200 bg-stone-50 text-xs font-semibold text-stone-800"
+            >
+              {MONTHS.map(m => (
+                <option key={m.value} value={m.value}>{m.label}</option>
+              ))}
+            </select>
+          )}
+          <select
+            value={selectedYear}
+            onChange={(e) => setSelectedYear(Number(e.target.value))}
+            className="px-2.5 py-1.5 rounded-lg border border-stone-200 bg-stone-50 text-xs font-semibold text-stone-800"
+          >
+            {[2025, 2026, 2027, 2028].map(y => (
+              <option key={y} value={y}>{y}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+      
       {/* REVENUE VS COST & PROJECT CONTRIBUTION BAR */}
       <div className="bg-white rounded-xl border border-stone-200/80 p-6">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
@@ -1777,24 +1863,24 @@ function DashboardModule({ kpis, projects, invoices, pcWallets, purchaseOrders, 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
           <div className="p-4 rounded-xl bg-stone-50/70 border border-stone-200/70">
             <div className="text-stone-500 mb-1">Total Pendapatan Diakui (COA 4-xxxx)</div>
-            <div className="text-base font-semibold font-mono text-stone-900">{formatIDR(kpis.totalRevenueCOA)}</div>
+            <div className="text-base font-semibold font-mono text-stone-900">{formatIDR(periodStats.revenue)}</div>
             <div className="w-full bg-stone-200 h-1.5 rounded-full mt-2.5">
               <div className="bg-stone-900 h-1.5 rounded-full" style={{ width: '100%' }} />
             </div>
           </div>
           <div className="p-4 rounded-xl bg-stone-50/70 border border-stone-200/70">
             <div className="text-stone-500 mb-1">Total HPP & Beban Operasional (COA 5 & 6)</div>
-            <div className="text-base font-semibold font-mono text-stone-800">{formatIDR(kpis.totalCostCOA)}</div>
+            <div className="text-base font-semibold font-mono text-stone-800">{formatIDR(periodStats.cost)}</div>
             <div className="w-full bg-stone-200 h-1.5 rounded-full mt-2.5">
               <div
                 className="bg-stone-500 h-1.5 rounded-full"
-                style={{ width: `${kpis.totalRevenueCOA > 0 ? Math.min(100, Math.round((kpis.totalCostCOA / kpis.totalRevenueCOA) * 100)) : 0}%` }}
+                style={{ width: `${periodStats.revenue > 0 ? Math.min(100, Math.round((periodStats.cost / periodStats.revenue) * 100)) : 0}%` }}
               />
             </div>
           </div>
           <div className="p-4 rounded-xl bg-stone-50/70 border border-stone-200/70">
             <div className="text-stone-500 mb-1">Realisasi Kas Masuk dari Klien (Cash-In)</div>
-            <div className="text-base font-semibold font-mono text-emerald-700">{formatIDR(kpis.totalCollected)}</div>
+            <div className="text-base font-semibold font-mono text-emerald-700">{formatIDR(periodStats.cashIn)}</div>
             <div className="w-full bg-stone-200 h-1.5 rounded-full mt-2.5">
               <div className="bg-emerald-600 h-1.5 rounded-full" style={{ width: `${revenueCollectionRate}%` }} />
             </div>
