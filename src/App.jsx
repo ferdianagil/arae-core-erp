@@ -1079,6 +1079,58 @@ const [users, setUsers] = useState(() => {
     } catch (_) {
       return [];
     }
+  const [loggedInUser, setLoggedInUser] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem('arae_core_session');
+      return saved ? JSON.parse(saved) : null;
+    } catch (_) {
+      return null;
+    }
+  });
+  const [loginUsername, setLoginUsername] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [loginError, setLoginError] = useState('');
+
+  const handleLogin = (e) => {
+    e.preventDefault();
+    const u = loginUsername.trim().toLowerCase();
+    const p = loginPassword;
+
+    // 1. Default Admin Account (Direksi)
+    if (u === 'admin' && p === 'admin123') {
+      const adminUser = { id: 'ADMIN-001', name: 'Administrator (Direksi)', email: 'admin', roleId: 'direksi' };
+      setLoggedInUser(adminUser);
+      setCurrentRoleId('direksi');
+      try { sessionStorage.setItem('arae_core_session', JSON.stringify(adminUser)); } catch (_) {}
+      setLoginError('');
+      setLoginPassword('');
+      return;
+    }
+
+    // 2. Match against staff created in Role & Hak Akses
+    const found = users.find(
+      (usr) =>
+        (usr.name.toLowerCase() === u || (usr.email && usr.email.toLowerCase() === u)) &&
+        usr.password === p
+    );
+
+    if (found) {
+      setLoggedInUser(found);
+      setCurrentRoleId(found.roleId || 'direksi');
+      try { sessionStorage.setItem('arae_core_session', JSON.stringify(found)); } catch (_) {}
+      setLoginError('');
+      setLoginPassword('');
+    } else {
+      setLoginError('Username atau password salah. Default admin: admin / admin123');
+    }
+  };
+
+  const handleLogout = () => {
+    setLoggedInUser(null);
+    try { sessionStorage.removeItem('arae_core_session'); } catch (_) {}
+    setLoginUsername('');
+    setLoginPassword('');
+  };
   });
   // Core ERP & Financial States
   const [coa, setCoa] = useState(INITIAL_COA.map(acc => ({ ...acc, balance: 0 })));
