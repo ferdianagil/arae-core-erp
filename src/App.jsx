@@ -5942,6 +5942,7 @@ function RBACModule({ roles, setRoles, users = [], setUsers, currentRoleId, canE
   const [newRoleDesc, setNewRoleDesc] = useState('');
   const [newUserName, setNewUserName] = useState('');
   const [newUserEmail, setNewUserEmail] = useState('');
+  const [newUserPassword, setNewUserPassword] = useState('');
   const [newUserRoleId, setNewUserRoleId] = useState(roles[0]?.id || 'direksi');
 
   const selectedRole = roles.find(r => r.id === selectedRoleId) || roles[0];
@@ -5954,6 +5955,7 @@ function RBACModule({ roles, setRoles, users = [], setUsers, currentRoleId, canE
       id: `USR-${Date.now()}`,
       name: newUserName.trim(),
       email: newUserEmail.trim() || '-',
+      password: newUserPassword || '123456',
       roleId: newUserRoleId,
       createdAt: new Date().toISOString().split('T')[0],
     };
@@ -5963,6 +5965,7 @@ function RBACModule({ roles, setRoles, users = [], setUsers, currentRoleId, canE
       localStorage.setItem('arae_core_users', JSON.stringify(updated));
     } catch (_) {}
     setNewUserName('');
+    setNewUserPassword('');
     setNewUserEmail('');
     showToast(`Pengguna "${newUser.name}" berhasil ditambahkan.`);
   };
