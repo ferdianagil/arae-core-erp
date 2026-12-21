@@ -1160,28 +1160,35 @@ const [users, setUsers] = useState(() => {
       Prefer: 'resolution=merge-duplicates'
     };
     try {
-      if (isDelete) {
-        await fetch(`${supabaseConfig.url}/rest/v1/clients?id=eq.${encodeURIComponent(clientObj.id)}`, {
-          method: 'DELETE',
-          headers
-        });
-      } else {
-        await fetch(`${supabaseConfig.url}/rest/v1/clients`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({
-            id: clientObj.id,
-            name: clientObj.name,
-            category: clientObj.category || 'Residential',
-            pic: clientObj.pic || '-',
-            phone: clientObj.phone || '-',
-            email: clientObj.email || '-',
-            address: clientObj.address || '-',
-            npwp: clientObj.npwp || '-'
+      const res = isDelete
+        ? await fetch(`${supabaseConfig.url}/rest/v1/clients?id=eq.${encodeURIComponent(clientObj.id)}`, {
+            method: 'DELETE',
+            headers
           })
-        });
+        : await fetch(`${supabaseConfig.url}/rest/v1/clients`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              id: clientObj.id,
+              name: clientObj.name,
+              category: clientObj.category || 'Residential',
+              pic: clientObj.pic || '-',
+              phone: clientObj.phone || '-',
+              email: clientObj.email || '-',
+              address: clientObj.address || '-',
+              npwp: clientObj.npwp || '-'
+            })
+          });
+
+      if (!res.ok) {
+        const errText = await res.text();
+        console.error('Supabase sync failed:', res.status, errText);
+        if (showToast) showToast(`Gagal sync Supabase (${res.status})`, 'error');
       }
-    } catch (_) {}
+    } catch (err) {
+      console.error('Supabase network error:', err);
+      if (showToast) showToast('Gagal terhubung ke Supabase', 'error');
+    }
   };
   // Core ERP & Financial States
   const [coa, setCoa] = useState(INITIAL_COA.map(acc => ({ ...acc, balance: 0 })));
