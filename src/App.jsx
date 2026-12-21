@@ -1209,7 +1209,7 @@ const [users, setUsers] = useState(() => {
     fetch(`${sbUrl}/rest/v1/clients?select=*&order=created_at.desc`, {
       headers: {
         apikey: sbKey,
-        Authorization: `Bearer ${sbKey}`
+        Authorization: `Bearer ${authSession?.access_token || sbKey}`
       }
     })
       .then((res) => (res.ok ? res.json() : null))
@@ -1223,7 +1223,7 @@ const [users, setUsers] = useState(() => {
         }
       })
       .catch(() => {});
-  }, [supabaseConfig?.url, supabaseConfig?.anonKey]);
+  }, [supabaseConfig?.url, supabaseConfig?.anonKey, authSession?.access_token]);
 
   // Helper to push client list changes to Supabase Cloud
   const syncClientToSupabase = async (clientObj, isDelete = false) => {
@@ -1235,7 +1235,7 @@ const [users, setUsers] = useState(() => {
     }
     const headers = {
       apikey: sbKey,
-      Authorization: `Bearer ${sbKey}`,
+      Authorization: `Bearer ${authSession?.access_token || sbKey}`,
       'Content-Type': 'application/json',
       Prefer: 'resolution=merge-duplicates'
     };
