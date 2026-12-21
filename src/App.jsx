@@ -1079,6 +1079,7 @@ const [users, setUsers] = useState(() => {
     } catch (_) {
       return [];
     }
+  });
   const [loggedInUser, setLoggedInUser] = useState(() => {
     try {
       const saved = sessionStorage.getItem('arae_core_session');
