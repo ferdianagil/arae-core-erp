@@ -1074,7 +1074,70 @@ export default function App() {
     isConnected: Boolean(envSupabaseUrl && envSupabaseKey),
     mode: envSupabaseUrl && envSupabaseKey ? 'Supabase Cloud Live' : 'Demo / Offline Mode'
   });
+// Supabase Auth State (Email & Password)
+  const [authSession, setAuthSession] = useState(() => {
+    try {
+      const saved = localStorage.getItem('arae_supabase_session');
+      return saved ? JSON.parse(saved) : null;
+    } catch (_) {
+      return null;
+    }
+  });
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState('');
 
+  // Login using Supabase REST Auth API (works with Option 1 RLS)
+  const handleSupabaseLogin = async (e) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthLoading(true);
+    try {
+      const res = await fetch(`${supabaseConfig.url}/auth/v1/token?grant_type=password`, {
+        method: 'POST',
+        headers: {
+          apikey: supabaseConfig.key,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email: authEmail.trim(),
+          password: authPassword,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error_description || data.msg || 'Email atau password salah.');
+      }
+      localStorage.setItem('arae_supabase_session', JSON.stringify(data));
+      setAuthSession(data);
+      setAuthPassword('');
+    } catch (err) {
+      setAuthError(err.message);
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  // Logout & clear session
+  const handleSupabaseLogout = async () => {
+    try {
+      if (authSession?.access_token) {
+        await fetch(`${supabaseConfig.url}/auth/v1/logout`, {
+          method: 'POST',
+          headers: {
+            apikey: supabaseConfig.key,
+            Authorization: `Bearer ${authSession.access_token}`,
+          },
+        });
+      }
+    } catch (_) {
+      // ignore network error on logout
+    } finally {
+      localStorage.removeItem('arae_supabase_session');
+      setAuthSession(null);
+    }
+  };
   // RBAC State (Customizable Roles & Permissions)
   const [roles, setRoles] = useState(INITIAL_ROLES);
   const [currentRoleId, setCurrentRoleId] = useState('direksi');
