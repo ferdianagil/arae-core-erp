@@ -1270,6 +1270,33 @@ const [users, setUsers] = useState(() => {
       if (showToast) showToast('Gagal terhubung ke Supabase', 'error');
     }
   };
+  // Reusable authenticated Supabase REST helper
+  const supabaseRest = async (table, method = 'GET', body = null, query = '') => {
+    const sbUrl = supabaseConfig?.url || '';
+    const sbKey = supabaseConfig?.anonKey || '';
+    if (!sbUrl || !sbKey) return null;
+
+    const headers = {
+      apikey: sbKey,
+      Authorization: `Bearer ${authSession?.access_token || sbKey}`,
+      'Content-Type': 'application/json',
+      Prefer: 'resolution=merge-duplicates',
+    };
+
+    const res = await fetch(`${sbUrl}/rest/v1/${table}${query}`, {
+      method,
+      headers,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+
+    if (!res.ok) {
+      const errText = await res.text();
+      console.error(`Supabase [${table}] ${method} error:`, errText);
+      return null;
+    }
+
+    return method === 'GET' ? await res.json() : true;
+  };
   // Core ERP & Financial States
   const [coa, setCoa] = useState(INITIAL_COA.map(acc => ({ ...acc, balance: 0 })));
   const [clients, setClients] = useState([]);
