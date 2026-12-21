@@ -1245,11 +1245,21 @@ const [users, setUsers] = useState(() => {
   supabaseRest('staff_users', 'GET', null, '?select=*&order=created_at.desc')
       .then((data) => {
         if (Array.isArray(data) && typeof setUsers === 'function') {
-          setUsers(data.map((u) => ({
+          const mappedUsers = data.map((u) => ({
             ...u,
             roleId: u.role_id || u.roleId || 'direksi',
             createdAt: u.created_at ? u.created_at.split('T')[0] : (u.createdAt || '-'),
-          })));
+          }));
+          setUsers(mappedUsers);
+
+          // Automatically switch active role to match logged-in user's email
+          const currentEmail = (authSession?.user?.email || '').toLowerCase();
+          const matchedUser = mappedUsers.find(
+            (u) => (u.email || '').toLowerCase() === currentEmail
+          );
+          if (matchedUser && typeof setCurrentRoleId === 'function') {
+            setCurrentRoleId(matchedUser.roleId);
+          }
         }
       });
   }, [supabaseConfig?.url, supabaseConfig?.anonKey, authSession?.access_token]);
