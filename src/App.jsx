@@ -1449,13 +1449,11 @@ const [users, setUsers] = useState(() => {
       <div className="min-h-screen bg-[#FAF9F6] flex items-center justify-center p-4 font-sans">
         <div className="w-full max-w-md bg-white border border-stone-200 rounded-2xl shadow-xl p-8 space-y-6">
           <div className="flex flex-col items-center text-center space-y-2">
-            {companyLogo ? (
-              <img src={companyLogo} alt="Logo" className="w-16 h-16 rounded-xl object-contain bg-white border border-stone-200 p-1 shadow-sm" />
-            ) : (
-              <div className="w-14 h-14 rounded-xl bg-stone-900 text-[#E6C79C] flex items-center justify-center font-bold text-xl shadow-sm">
-                AC
-              </div>
-            )}
+            <img
+  src={companyLogo || '/logo.png'}
+  alt="ARAE Logo"
+  className="w-16 h-16 rounded-xl object-contain bg-white border border-stone-200 p-1 shadow-sm"
+/>
             <h1 className="text-xl font-bold text-stone-900 tracking-tight">ARAE CORE</h1>
             <p className="text-xs text-stone-500">{COMPANY_PROFILE.name}</p>
           </div>
