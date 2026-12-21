@@ -1664,6 +1664,7 @@ const [users, setUsers] = useState(() => {
               clients={clients}
               setClients={setClients}
               projects={projects}
+              syncClientToSupabase={syncClientToSupabase}
               canCreate={can('clients', 'create')}
               canEdit={can('clients', 'edit')}
               canDelete={can('clients', 'delete')}
