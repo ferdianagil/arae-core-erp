@@ -1132,6 +1132,57 @@ const [users, setUsers] = useState(() => {
     setLoginUsername('');
     setLoginPassword('');
   };
+  // Sync Client List from Supabase Cloud on startup (if VITE_SUPABASE_URL & KEY are set)
+  useEffect(() => {
+    if (!supabaseConfig?.isConnected || !supabaseConfig?.url || !supabaseConfig?.anonKey) return;
+    fetch(`${supabaseConfig.url}/rest/v1/clients?select=*&order=created_at.desc`, {
+      headers: {
+        apikey: supabaseConfig.anonKey,
+        Authorization: `Bearer ${supabaseConfig.anonKey}`
+      }
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data) && data.length > 0) {
+          setClients(data);
+        }
+      })
+      .catch(() => {});
+  }, [supabaseConfig?.isConnected, supabaseConfig?.url, supabaseConfig?.anonKey]);
+
+  // Helper to push client list changes to Supabase Cloud
+  const syncClientToSupabase = async (clientObj, isDelete = false) => {
+    if (!supabaseConfig?.isConnected || !supabaseConfig?.url || !supabaseConfig?.anonKey) return;
+    const headers = {
+      apikey: supabaseConfig.anonKey,
+      Authorization: `Bearer ${supabaseConfig.anonKey}`,
+      'Content-Type': 'application/json',
+      Prefer: 'resolution=merge-duplicates'
+    };
+    try {
+      if (isDelete) {
+        await fetch(`${supabaseConfig.url}/rest/v1/clients?id=eq.${encodeURIComponent(clientObj.id)}`, {
+          method: 'DELETE',
+          headers
+        });
+      } else {
+        await fetch(`${supabaseConfig.url}/rest/v1/clients`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            id: clientObj.id,
+            name: clientObj.name,
+            category: clientObj.category || 'Residential',
+            pic: clientObj.pic || '-',
+            phone: clientObj.phone || '-',
+            email: clientObj.email || '-',
+            address: clientObj.address || '-',
+            npwp: clientObj.npwp || '-'
+          })
+        });
+      }
+    } catch (_) {}
+  };
   // Core ERP & Financial States
   const [coa, setCoa] = useState(INITIAL_COA.map(acc => ({ ...acc, balance: 0 })));
   const [clients, setClients] = useState([]);
