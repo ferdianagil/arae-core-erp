@@ -1242,6 +1242,10 @@ const [users, setUsers] = useState(() => {
       .then((data) => {
         if (Array.isArray(data) && typeof setSpks === 'function') setSpks(data);
       });
+  supabaseRest('staff_users', 'GET', null, '?select=*&order=created_at.desc')
+      .then((data) => {
+        if (Array.isArray(data) && typeof setUsers === 'function') setUsers(data);
+      });
   }, [supabaseConfig?.url, supabaseConfig?.anonKey, authSession?.access_token]);
   // Helper to push client list changes to Supabase Cloud
   const syncClientToSupabase = async (clientObj, isDelete = false) => {
