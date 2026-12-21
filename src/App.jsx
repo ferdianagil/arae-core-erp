@@ -6256,6 +6256,21 @@ function RBACModule({ roles, setRoles, users = [], setUsers, currentRoleId, canE
           <h3 className="text-lg font-bold text-slate-900">Pengaturan Role & Matriks Hak Akses (Customizable RBAC)</h3>
           <p className="text-xs text-slate-500">Edit hak akses View, Create, Edit, Delete, Approve per modul atau tambahkan role baru</p>
         </div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-lg font-bold text-slate-900">Pengaturan Role & Matriks Hak Akses (Customizable RBAC)</h3>
+          <p className="text-xs text-slate-500">Edit hak akses View, Create, Edit, Delete, Approve per modul atau tambahkan role baru</p>
+        </div>
+        {canEdit && (
+          <button
+            type="button"
+            onClick={() => setIsAddUserModalOpen(true)}
+            className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold shadow-sm transition shrink-0"
+          >
+            + Add User
+          </button>
+        )}
+      </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
