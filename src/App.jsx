@@ -1975,6 +1975,8 @@ const [users, setUsers] = useState(() => {
               currentRoleId={currentRoleId}
               canEdit={can('rbac', 'edit')}
               showToast={showToast}
+              supabaseConfig={supabaseConfig}
+              supabaseRest={supabaseRest}
             />
           )}
         </main>
@@ -6114,7 +6116,7 @@ function FinancialReportsModule({ coa }) {
 // 10. MANAJEMEN ROLE & HAK AKSES DINAMIS (CUSTOMIZABLE RBAC)
 // ============================================================================
 
-function RBACModule({ roles, setRoles, users = [], setUsers, currentRoleId, canEdit, showToast }) {
+function RBACModule({ roles, setRoles, users = [], setUsers, currentRoleId, canEdit, showToast, supabaseConfig, supabaseRest }) {
   const [selectedRoleId, setSelectedRoleId] = useState(roles[0]?.id);
   const [newRoleName, setNewRoleName] = useState('');
   const [newRoleDesc, setNewRoleDesc] = useState('');
@@ -6126,32 +6128,79 @@ function RBACModule({ roles, setRoles, users = [], setUsers, currentRoleId, canE
   const selectedRole = roles.find(r => r.id === selectedRoleId) || roles[0];
   const actions = ['view', 'create', 'edit', 'delete', 'approve'];
 
-  const handleAddUser = (e) => {
+  const handleAddUser = async (e) => {
     e.preventDefault();
     if (!canEdit || !newUserName.trim()) return;
-    const newUser = {
-      id: `USR-${Date.now()}`,
-      name: newUserName.trim(),
-      email: newUserEmail.trim() || '-',
-      password: newUserPassword || '123456',
-      roleId: newUserRoleId,
-      createdAt: new Date().toISOString().split('T')[0],
-    };
-    const updated = [newUser, ...users];
-    setUsers(updated);
+    const email = newUserEmail.trim().toLowerCase();
+    const name = newUserName.trim();
+    const password = newUserPassword || '';
+
+    if (!email || !password) {
+      showToast('Email dan Password wajib diisi untuk login Supabase.', 'error');
+      return;
+    }
+
+    const sbUrl = supabaseConfig?.url || '';
+    const sbKey = supabaseConfig?.anonKey || '';
+
     try {
-      localStorage.setItem('arae_core_users', JSON.stringify(updated));
-    } catch (_) {}
-    setNewUserName('');
-    setNewUserPassword('');
-    setNewUserEmail('');
-    showToast(`Pengguna "${newUser.name}" berhasil ditambahkan.`);
+      // 1. Create real login account in Supabase Auth
+      const authRes = await fetch(`${sbUrl}/auth/v1/signup`, {
+        method: 'POST',
+        headers: {
+          apikey: sbKey,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ email, password }),
+      });
+
+      const authData = await authRes.json();
+      if (!authRes.ok) {
+        showToast(authData?.msg || authData?.error_description || 'Gagal membuat akun Supabase', 'error');
+        return;
+      }
+
+      // 2. Save staff profile & role in public.staff_users
+      const newProfile = {
+        id: authData?.user?.id || authData?.id,
+        email,
+        name,
+        role_id: newUserRoleId,
+      };
+
+      if (supabaseRest) {
+        await supabaseRest('staff_users', 'POST', newProfile);
+      }
+
+      // 3. Update local UI list immediately
+      const newUser = {
+        ...newProfile,
+        roleId: newUserRoleId,
+        createdAt: new Date().toISOString().split('T')[0],
+      };
+      const updated = [newUser, ...users];
+      setUsers(updated);
+      try {
+        localStorage.setItem('arae_core_users', JSON.stringify(updated));
+      } catch (_) {}
+
+      setNewUserName('');
+      setNewUserPassword('');
+      setNewUserEmail('');
+      showToast(`Pengguna "${newUser.name}" berhasil ditambahkan ke Supabase!`);
+    } catch (err) {
+      console.error('Add user error:', err);
+      showToast('Gagal terhubung ke Supabase.', 'error');
+    }
   };
 
   const handleDeleteUser = (userId) => {
     if (!canEdit) return;
     const updated = users.filter(u => u.id !== userId);
     setUsers(updated);
+    if (supabaseRest) {
+      supabaseRest('staff_users', 'DELETE', null, `?id=eq.${encodeURIComponent(userId)}`);
+    }
     try {
       localStorage.setItem('arae_core_users', JSON.stringify(updated));
     } catch (_) {}
