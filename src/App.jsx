@@ -1097,7 +1097,7 @@ export default function App() {
       const res = await fetch(`${supabaseConfig.url}/auth/v1/token?grant_type=password`, {
         method: 'POST',
         headers: {
-          apikey: supabaseConfig.key,
+          apikey: supabaseConfig.anonKey,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
@@ -1126,7 +1126,7 @@ export default function App() {
         await fetch(`${supabaseConfig.url}/auth/v1/logout`, {
           method: 'POST',
           headers: {
-            apikey: supabaseConfig.key,
+            apikey: supabaseConfig.anonKey,
             Authorization: `Bearer ${authSession.access_token}`,
           },
         });
