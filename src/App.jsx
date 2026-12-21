@@ -1132,40 +1132,51 @@ const [users, setUsers] = useState(() => {
     setLoginUsername('');
     setLoginPassword('');
   };
-  // Sync Client List from Supabase Cloud on startup (if VITE_SUPABASE_URL & KEY are set)
+ // Sync Client List from Supabase Cloud on startup
   useEffect(() => {
-    if (!supabaseConfig?.isConnected || !supabaseConfig?.url || !supabaseConfig?.anonKey) return;
-    fetch(`${supabaseConfig.url}/rest/v1/clients?select=*&order=created_at.desc`, {
+    const sbUrl = supabaseConfig?.url || '';
+    const sbKey = supabaseConfig?.anonKey || '';
+    if (!sbUrl || !sbKey) return;
+    fetch(`${sbUrl}/rest/v1/clients?select=*&order=created_at.desc`, {
       headers: {
-        apikey: supabaseConfig.anonKey,
-        Authorization: `Bearer ${supabaseConfig.anonKey}`
+        apikey: sbKey,
+        Authorization: `Bearer ${sbKey}`
       }
     })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (Array.isArray(data) && data.length > 0) {
-          setClients(data);
+          setClients(data.map((c) => ({
+            ...c,
+            picName: c.pic_name || c.picName || '',
+            pic: c.pic_name || c.pic || ''
+          })));
         }
       })
       .catch(() => {});
-  }, [supabaseConfig?.isConnected, supabaseConfig?.url, supabaseConfig?.anonKey]);
+  }, [supabaseConfig?.url, supabaseConfig?.anonKey]);
 
   // Helper to push client list changes to Supabase Cloud
   const syncClientToSupabase = async (clientObj, isDelete = false) => {
-    if (!supabaseConfig?.isConnected || !supabaseConfig?.url || !supabaseConfig?.anonKey) return;
+    const sbUrl = supabaseConfig?.url || '';
+    const sbKey = supabaseConfig?.anonKey || '';
+    if (!sbUrl || !sbKey) {
+      console.warn('Supabase URL/Key kosong — hanya tersimpan di localStorage.');
+      return;
+    }
     const headers = {
-      apikey: supabaseConfig.anonKey,
-      Authorization: `Bearer ${supabaseConfig.anonKey}`,
+      apikey: sbKey,
+      Authorization: `Bearer ${sbKey}`,
       'Content-Type': 'application/json',
       Prefer: 'resolution=merge-duplicates'
     };
     try {
       const res = isDelete
-        ? await fetch(`${supabaseConfig.url}/rest/v1/clients?id=eq.${encodeURIComponent(clientObj.id)}`, {
+        ? await fetch(`${sbUrl}/rest/v1/clients?id=eq.${encodeURIComponent(clientObj.id)}`, {
             method: 'DELETE',
             headers
           })
-        : await fetch(`${supabaseConfig.url}/rest/v1/clients`, {
+        : await fetch(`${sbUrl}/rest/v1/clients`, {
             method: 'POST',
             headers,
             body: JSON.stringify({
