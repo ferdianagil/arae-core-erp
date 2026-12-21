@@ -2250,8 +2250,9 @@ function ClientsModule({ clients, setClients, projects, syncClientToSupabase, ca
   const handleSaveClient = (e) => {
     e.preventDefault();
     if (editingClient) {
-      setClients(prev => prev.map(c => c.id === editingClient.id ? { ...form, id: editingClient.id } : c));
-      if (syncClientToSupabase) syncClientToSupabase(clientData, false);
+      const updated = { ...form, id: editingClient.id };
+      setClients(prev => prev.map(c => c.id === editingClient.id ? updated : c));
+      if (syncClientToSupabase) syncClientToSupabase(updated, false);
       showToast(`Data klien "${form.name}" berhasil diperbarui.`);
     } else {
       const created = {
@@ -2259,6 +2260,7 @@ function ClientsModule({ clients, setClients, projects, syncClientToSupabase, ca
         id: `CLN-00${clients.length + 1}`
       };
       setClients(prev => [created, ...prev]);
+      if (syncClientToSupabase) syncClientToSupabase(created, false);
       showToast(`Klien baru "${created.name}" berhasil ditambahkan ke Client List.`);
     }
     setShowModal(false);
