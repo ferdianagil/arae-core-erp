@@ -6124,6 +6124,7 @@ function RBACModule({ roles, setRoles, users = [], setUsers, currentRoleId, canE
   const [newUserEmail, setNewUserEmail] = useState('');
   const [newUserPassword, setNewUserPassword] = useState('');
   const [newUserRoleId, setNewUserRoleId] = useState(roles[0]?.id || 'direksi');
+  const [isAddUserModalOpen, setIsAddUserModalOpen] = useState(false);
 
   const selectedRole = roles.find(r => r.id === selectedRoleId) || roles[0];
   const actions = ['view', 'create', 'edit', 'delete', 'approve'];
