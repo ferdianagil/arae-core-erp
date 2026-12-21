@@ -1777,23 +1777,48 @@ const [users, setUsers] = useState(() => {
               <span>{supabaseConfig.isConnected ? 'Supabase Live' : 'Cloud SQL Ready'}</span>
             </div>
 
-            <div className={`flex items-center gap-1.5 sm:gap-2 border rounded-lg px-2 sm:px-2.5 py-1.5 ${activeTheme.controlBg}`}>
-              <ShieldCheck className="w-3.5 h-3.5 opacity-70 shrink-0" />
-              <span className="text-xs opacity-60 hidden md:inline">Role:</span>
-              <select
-                value={currentRoleId}
-                onChange={(e) => {
-                  setCurrentRoleId(e.target.value);
-                  const rName = roles.find(r => r.id === e.target.value)?.name;
-                  showToast(`Beralih hak akses ke role: ${rName}`);
-                }}
-                className="bg-transparent text-[11px] sm:text-xs font-medium focus:outline-none cursor-pointer max-w-[85px] sm:max-w-none truncate"
-              >
-                {roles.map(r => (
-                  <option key={r.id} value={r.id}>{r.name}</option>
-                ))}
-              </select>
-            </div>
+            {(() => {
+              const currentEmail = (authSession?.user?.email || '').toLowerCase();
+              const activeStaff = users.find((u) => (u.email || '').toLowerCase() === currentEmail);
+              const displayName = activeStaff?.name || authSession?.user?.email || 'User';
+              const activeRoleObj = roles.find((r) => r.id === currentRoleId);
+              const isDirector = currentRoleId === 'direksi' || !activeStaff || activeStaff.roleId === 'direksi';
+
+              return (
+                <>
+                  {/* Active User Name Badge */}
+                  <div className={`hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium ${activeTheme.controlBg}`}>
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                    <span className="truncate max-w-[140px]">{displayName}</span>
+                  </div>
+
+                  {/* Role Switcher (Editable for Direksi, Fixed for non-Direksi) */}
+                  <div className={`flex items-center gap-1.5 sm:gap-2 border rounded-lg px-2 sm:px-2.5 py-1.5 ${activeTheme.controlBg}`}>
+                    <ShieldCheck className="w-3.5 h-3.5 opacity-70 shrink-0" />
+                    <span className="text-xs opacity-60 hidden md:inline">Role:</span>
+                    {isDirector ? (
+                      <select
+                        value={currentRoleId}
+                        onChange={(e) => {
+                          setCurrentRoleId(e.target.value);
+                          const rName = roles.find(r => r.id === e.target.value)?.name;
+                          showToast(`Beralih hak akses ke role: ${rName}`);
+                        }}
+                        className="bg-transparent text-[11px] sm:text-xs font-medium focus:outline-none cursor-pointer max-w-[85px] sm:max-w-none truncate"
+                      >
+                        {roles.map(r => (
+                          <option key={r.id} value={r.id}>{r.name}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <span className="text-[11px] sm:text-xs font-semibold truncate">
+                        {activeRoleObj?.name || currentRoleId}
+                      </span>
+                    )}
+                  </div>
+                </>
+              );
+            })()}
             <button
               onClick={handleSupabaseLogout}
               title={`Logout (${loggedInUser?.name})`}
