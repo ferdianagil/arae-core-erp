@@ -1399,7 +1399,7 @@ const [users, setUsers] = useState(() => {
     { id: 'rbac', label: 'Role & Hak Akses', icon: ShieldCheck },
   ].filter(item => can(item.id, 'view'));
 
-  if (!loggedInUser) {
+  if (!authSession) {
     return (
       <div className="min-h-screen bg-[#FAF9F6] flex items-center justify-center p-4 font-sans">
         <div className="w-full max-w-md bg-white border border-stone-200 rounded-2xl shadow-xl p-8 space-y-6">
@@ -1415,15 +1415,15 @@ const [users, setUsers] = useState(() => {
             <p className="text-xs text-stone-500">{COMPANY_PROFILE.name}</p>
           </div>
 
-          <form onSubmit={handleLogin} className="space-y-4">
+          <form onSubmit={handleSupabaseLogin}
             <div>
               <label className="block text-xs font-semibold text-stone-700 mb-1.5">Username / Email</label>
               <input
                 required
-                type="text"
+                type="email"
                 placeholder="Masukkan username atau email"
-                value={loginUsername}
-                onChange={(e) => setLoginUsername(e.target.value)}
+                value={authEmail}
+                onChange={(e) => setAuthEmail(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900"
               />
             </div>
@@ -1433,8 +1433,8 @@ const [users, setUsers] = useState(() => {
                 required
                 type="password"
                 placeholder="Masukkan password"
-                value={loginPassword}
-                onChange={(e) => setLoginPassword(e.target.value)}
+                value={authPassword}
+                onChange={(e) => setAuthPassword(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900"
               />
             </div>
