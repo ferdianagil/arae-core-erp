@@ -1415,7 +1415,7 @@ const [users, setUsers] = useState(() => {
             <p className="text-xs text-stone-500">{COMPANY_PROFILE.name}</p>
           </div>
 
-          <form onSubmit={handleSupabaseLogin}
+          <form onSubmit={handleSupabaseLogin} className="space-y-4">
             <div>
               <label className="block text-xs font-semibold text-stone-700 mb-1.5">Username / Email</label>
               <input
@@ -1439,9 +1439,9 @@ const [users, setUsers] = useState(() => {
               />
             </div>
 
-            {loginError && (
+            {authError && (
               <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
-                {loginError}
+                {authError}
               </div>
             )}
 
