@@ -1782,7 +1782,9 @@ const [users, setUsers] = useState(() => {
               const activeStaff = users.find((u) => (u.email || '').toLowerCase() === currentEmail);
               const displayName = activeStaff?.name || authSession?.user?.email || 'User';
               const activeRoleObj = roles.find((r) => r.id === currentRoleId);
-              const isDirector = currentRoleId === 'direksi' || !activeStaff || activeStaff.roleId === 'direksi';
+              const isDirector = activeStaff
+  ? (activeStaff.roleId === 'direksi' || activeStaff.role_id === 'direksi')
+  : currentRoleId === 'direksi';
 
               return (
                 <>
