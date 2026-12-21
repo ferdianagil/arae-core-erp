@@ -2264,92 +2264,96 @@ function ClientsModule({ clients, setClients, projects, canCreate, canEdit, canD
         </div>
       </div>
 
-      {/* CLIENT CARDS GRID */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {filteredClients.map(client => {
-          const clientProjects = projects.filter(p => p.clientId === client.id || p.client === client.name);
-          const totalClientContract = clientProjects.reduce((s, p) => s + p.contractValue, 0);
-
-          return (
-            <div key={client.id} className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between space-y-4">
-              <div>
-                <div className="flex items-center justify-between text-xs mb-2">
-                  <span className="font-mono text-slate-500">{client.id}</span>
-                  <span className={`px-2.5 py-0.5 rounded-full font-semibold ${
+      {/* CLIENT LIST TABLE (1 LINE PER CLIENT) */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm text-left">
+            <thead className="bg-slate-50 text-slate-600 text-xs uppercase border-b border-slate-200">
+              <tr>
+                <th className="px-4 py-3 whitespace-nowrap">ID</th>
+                <th className="px-4 py-3 whitespace-nowrap">Nama Klien / Perusahaan</th>
+                <th className="px-4 py-3 whitespace-nowrap">Kategori</th>
+                <th className="px-4 py-3 whitespace-nowrap">PIC</th>
+                <th className="px-4 py-3 whitespace-nowrap">Telepon</th>
+                <th className="px-4 py-3 whitespace-nowrap">Lokasi</th>
+                <th className="px-4 py-3 whitespace-nowrap text-center">Proyek</th>
+                <th className="px-4 py-3 whitespace-nowrap text-right">Total Nilai</th>
+                <th className="px-4 py-3 whitespace-nowrap text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filteredClients.length === 0 ? (
+                <tr>
+                  <td colSpan="9" className="px-4 py-8 text-center text-xs text-slate-400">
+                    Tidak ada data klien ditemukan.
+                  </td>
+                </tr>
+              ) : (
+                filteredClients.map((client) => {
+                  const clientProjects = projects.filter(p => p.clientId === client.id || p.clientName === client.name);
+                  const totalValue = clientProjects.reduce((sum, p) => sum + (Number(p.contractValue) || 0), 0);
+                  const badgeColor =
                     client.category === 'Office'
-                      ? 'bg-blue-100 text-blue-700'
+                      ? 'bg-blue-50 text-blue-700 border-blue-200'
                       : client.category === 'Commercial'
-                      ? 'bg-purple-100 text-purple-700'
-                      : 'bg-emerald-100 text-emerald-700'
-                  }`}>
-                    {client.category}
-                  </span>
-                </div>
+                      ? 'bg-amber-50 text-amber-700 border-amber-200'
+                      : 'bg-emerald-50 text-emerald-700 border-emerald-200';
 
-                <h4 className="font-bold text-base text-slate-900">{client.name}</h4>
-                <p className="text-xs text-slate-500 mt-0.5">PIC: <strong>{client.picName}</strong></p>
-
-                <div className="mt-3 space-y-1.5 text-xs text-slate-600">
-                  <div className="flex items-center gap-2">
-                    <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    <span>{client.phone}</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    <span className="truncate">{client.email || '-'}</span>
-                  </div>
-                  <div className="flex items-start gap-2">
-                    <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
-                    <span className="line-clamp-2">{client.address}</span>
-                  </div>
-                  {client.npwp && (
-                    <div className="text-[11px] font-mono bg-slate-50 px-2 py-1 rounded border border-slate-200 mt-1">
-                      NPWP: {client.npwp}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div className="pt-3 border-t border-slate-100 space-y-3">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-500">{clientProjects.length} Proyek Terdaftar</span>
-                  <span className="font-mono font-bold text-slate-900">{formatIDR(totalClientContract)}</span>
-                </div>
-
-                {deleteConfirmId === client.id ? (
-                  <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-between text-xs">
-                    <span className="text-rose-800 font-semibold">Hapus klien ini?</span>
-                    <div className="flex gap-1.5">
-                      <button onClick={() => setDeleteConfirmId(null)} className="px-2 py-1 rounded bg-white border border-slate-300">Batal</button>
-                      <button onClick={() => handleDeleteClient(client.id)} className="px-2 py-1 rounded bg-rose-600 text-white font-semibold">Ya, Hapus</button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex items-center justify-end gap-2">
-                    {canEdit && (
-                      <button
-                        onClick={() => openEditModal(client)}
-                        className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                        <span>Edit</span>
-                      </button>
-                    )}
-                    {canDelete && (
-                      <button
-                        onClick={() => setDeleteConfirmId(client.id)}
-                        className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>Hapus</span>
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-          );
-        })}
+                  return (
+                    <tr key={client.id} className="hover:bg-slate-50 transition-colors">
+                      <td className="px-4 py-3 text-xs font-mono text-slate-500 whitespace-nowrap">
+                        {client.id}
+                      </td>
+                      <td className="px-4 py-3 font-semibold text-slate-900 whitespace-nowrap">
+                        {client.name}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${badgeColor}`}>
+                          {client.category || 'Residential'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">
+                        {client.pic || '-'}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">
+                        {client.phone || '-'}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-slate-600 max-w-[200px] truncate" title={client.address}>
+                        {client.address || '-'}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-slate-700 text-center whitespace-nowrap">
+                        {clientProjects.length}
+                      </td>
+                      <td className="px-4 py-3 text-xs font-semibold text-slate-900 text-right whitespace-nowrap">
+                        {formatIDR(totalValue)}
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          {canEdit && (
+                            <button
+                              onClick={() => openEditModal(client)}
+                              className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-medium"
+                            >
+                              Edit
+                            </button>
+                          )}
+                          {canDelete && (
+                            <button
+                              onClick={() => handleDeleteClient(client.id)}
+                              className="px-2.5 py-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-medium"
+                            >
+                              Hapus
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {/* MODAL TAMBAH / EDIT CLIENT */}
