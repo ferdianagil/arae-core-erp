@@ -1172,7 +1172,7 @@ const [users, setUsers] = useState(() => {
               id: clientObj.id,
               name: clientObj.name,
               category: clientObj.category || 'Residential',
-              pic: clientObj.pic || '-',
+              pic_name: clientObj.picName || clientObj.pic || '-',
               phone: clientObj.phone || '-',
               email: clientObj.email || '-',
               address: clientObj.address || '-',
