@@ -1045,13 +1045,19 @@ export default function App() {
   const activeTheme = THEME_CONFIG[uiTheme] || THEME_CONFIG.alabaster;
 
   // Supabase Connection Config State (Aman untuk ES2015 & Vercel Env)
-  const getSafeEnv = (key) => {
+ const getSafeEnv = (key) => {
     try {
       if (typeof window !== 'undefined' && window.__ENV__ && window.__ENV__[key]) {
         return window.__ENV__[key];
       }
       if (typeof process !== 'undefined' && process.env && process.env[key]) {
         return process.env[key];
+      }
+      if (key === 'VITE_SUPABASE_URL' && import.meta.env && import.meta.env.VITE_SUPABASE_URL) {
+        return import.meta.env.VITE_SUPABASE_URL;
+      }
+      if (key === 'VITE_SUPABASE_ANON_KEY' && import.meta.env && import.meta.env.VITE_SUPABASE_ANON_KEY) {
+        return import.meta.env.VITE_SUPABASE_ANON_KEY;
       }
     } catch (_) {
       // Ignore if environment object is unavailable
