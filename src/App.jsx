@@ -1244,7 +1244,13 @@ const [users, setUsers] = useState(() => {
       });
   supabaseRest('staff_users', 'GET', null, '?select=*&order=created_at.desc')
       .then((data) => {
-        if (Array.isArray(data) && typeof setUsers === 'function') setUsers(data);
+        if (Array.isArray(data) && typeof setUsers === 'function') {
+          setUsers(data.map((u) => ({
+            ...u,
+            roleId: u.role_id || u.roleId || 'direksi',
+            createdAt: u.created_at ? u.created_at.split('T')[0] : (u.createdAt || '-'),
+          })));
+        }
       });
   }, [supabaseConfig?.url, supabaseConfig?.anonKey, authSession?.access_token]);
   // Helper to push client list changes to Supabase Cloud
