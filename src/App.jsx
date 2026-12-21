@@ -1792,7 +1792,7 @@ const [users, setUsers] = useState(() => {
               </select>
             </div>
             <button
-              onClick={handleLogout}
+              onClick={handleSupabaseLogout}
               title={`Logout (${loggedInUser?.name})`}
               className="px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold shrink-0"
             >
