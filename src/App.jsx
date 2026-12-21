@@ -1132,7 +1132,6 @@ const [users, setUsers] = useState(() => {
     setLoginUsername('');
     setLoginPassword('');
   };
-  });
   // Core ERP & Financial States
   const [coa, setCoa] = useState(INITIAL_COA.map(acc => ({ ...acc, balance: 0 })));
   const [clients, setClients] = useState([]);
