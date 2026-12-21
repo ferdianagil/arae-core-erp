@@ -2166,7 +2166,7 @@ function DashboardModule({ kpis, projects, invoices, journals = [], pcWallets, p
 // 1B. CLIENT LIST MODULE (MANAJEMEN DATABASE KLIEN & RIWAYAT KONTRAK)
 // ============================================================================
 
-function ClientsModule({ clients, setClients, projects, canCreate, canEdit, canDelete, showToast }) {
+function ClientsModule({ clients, setClients, projects, syncClientToSupabase, canCreate, canEdit, canDelete, showToast }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterCategory, setFilterCategory] = useState('ALL');
   const [showModal, setShowModal] = useState(false);
