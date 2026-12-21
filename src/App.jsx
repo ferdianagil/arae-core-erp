@@ -1454,7 +1454,7 @@ const [users, setUsers] = useState(() => {
   alt="ARAE Logo"
   className="w-16 h-16 rounded-xl object-contain bg-white border border-stone-200 p-1 shadow-sm"
 />
-            <h1 className="text-xl font-bold text-stone-900 tracking-tight">ARAE CORE</h1>
+            <h1 className="text-xl font-bold text-stone-900 tracking-tight">CORE</h1>
             <p className="text-xs text-stone-500">{COMPANY_PROFILE.name}</p>
           </div>
 
