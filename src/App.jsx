@@ -1693,7 +1693,7 @@ const [users, setUsers] = useState(() => {
             <input type="file" accept="image/*" onChange={handleUploadLogo} className="hidden" />
           </label>
           <div>
-            <h1 className={`font-semibold ${activeTheme.brandText} tracking-wide text-sm leading-tight`}>ARAE CORE</h1>
+            <h1 className={`font-semibold ${activeTheme.brandText} tracking-wide text-sm leading-tight`}>CORE</h1>
             <p className="text-[11px] opacity-60 tracking-tight">Interior Design & Build</p>
           </div>
         </div>
