@@ -2193,6 +2193,7 @@ function ClientsModule({ clients, setClients, projects, syncClientToSupabase, ca
     e.preventDefault();
     if (editingClient) {
       setClients(prev => prev.map(c => c.id === editingClient.id ? { ...form, id: editingClient.id } : c));
+      if (syncClientToSupabase) syncClientToSupabase(clientData, false);
       showToast(`Data klien "${form.name}" berhasil diperbarui.`);
     } else {
       const created = {
@@ -2207,6 +2208,7 @@ function ClientsModule({ clients, setClients, projects, syncClientToSupabase, ca
 
   const handleDeleteClient = (id) => {
     setClients(prev => prev.filter(c => c.id !== id));
+    if (syncClientToSupabase) syncClientToSupabase({ id }, true);
     setDeleteConfirmId(null);
     showToast('Data klien berhasil dihapus.');
   };
