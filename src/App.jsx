@@ -6140,7 +6140,7 @@ function RBACModule({ roles, setRoles, users = [], setUsers, currentRoleId, canE
         </div>
 
         {canEdit && (
-          <form onSubmit={handleAddUser} className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-sm bg-slate-50 p-4 rounded-xl border border-slate-200">
+          <form onSubmit={handleAddUser} className="grid grid-cols-1 sm:grid-cols-5 gap-3 text-sm bg-slate-50 p-4 rounded-xl border border-slate-200">
             <input
               required
               type="text"
@@ -6154,6 +6154,14 @@ function RBACModule({ roles, setRoles, users = [], setUsers, currentRoleId, canE
               placeholder="Email (opsional)"
               value={newUserEmail}
               onChange={(e) => setNewUserEmail(e.target.value)}
+              className="px-3 py-2 border border-slate-300 rounded-xl bg-white text-xs"
+            />
+            <input
+              required
+              type="password"
+              placeholder="Password Login"
+              value={newUserPassword}
+              onChange={(e) => setNewUserPassword(e.target.value)}
               className="px-3 py-2 border border-slate-300 rounded-xl bg-white text-xs"
             />
             <select
