@@ -6382,49 +6382,6 @@ function RBACModule({ roles, setRoles, users = [], setUsers, currentRoleId, canE
           </div>
         </div>
 
-        {canEdit && (
-          <form onSubmit={handleAddUser} className="grid grid-cols-1 sm:grid-cols-5 gap-3 text-sm bg-slate-50 p-4 rounded-xl border border-slate-200">
-            <input
-              required
-              type="text"
-              placeholder="Nama Lengkap Staff"
-              value={newUserName}
-              onChange={(e) => setNewUserName(e.target.value)}
-              className="px-3 py-2 border border-slate-300 rounded-xl bg-white text-xs"
-            />
-            <input
-              type="email"
-              placeholder="Email (opsional)"
-              value={newUserEmail}
-              onChange={(e) => setNewUserEmail(e.target.value)}
-              className="px-3 py-2 border border-slate-300 rounded-xl bg-white text-xs"
-            />
-            <input
-              required
-              type="password"
-              placeholder="Password Login"
-              value={newUserPassword}
-              onChange={(e) => setNewUserPassword(e.target.value)}
-              className="px-3 py-2 border border-slate-300 rounded-xl bg-white text-xs"
-            />
-            <select
-              value={newUserRoleId}
-              onChange={(e) => setNewUserRoleId(e.target.value)}
-              className="px-3 py-2 border border-slate-300 rounded-xl bg-white text-xs font-medium"
-            >
-              {roles.map(r => (
-                <option key={r.id} value={r.id}>{r.name}</option>
-              ))}
-            </select>
-            <button
-              type="submit"
-              className="flex items-center justify-center gap-1.5 py-2 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold text-xs"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Add User</span>
-            </button>
-          </form>
-        )}
 
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
@@ -6476,6 +6433,84 @@ function RBACModule({ roles, setRoles, users = [], setUsers, currentRoleId, canE
           </table>
         </div>
       </div>
+      {isAddUserModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md bg-white rounded-2xl shadow-xl border border-slate-200 p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h4 className="text-base font-bold text-slate-900">Tambah Pengguna Baru</h4>
+                <p className="text-xs text-slate-500">Tambahkan nama staff dan tetapkan role hak aksesnya</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsAddUserModalOpen(false)}
+                className="text-slate-400 hover:text-slate-700 text-xl leading-none"
+              >
+                &times;
+              </button>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                await handleAddUser(e);
+                setIsAddUserModalOpen(false);
+              }}
+              className="space-y-3 text-sm"
+            >
+              <input
+                required
+                type="text"
+                placeholder="Nama Lengkap Staff"
+                value={newUserName}
+                onChange={(e) => setNewUserName(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white text-xs"
+              />
+              <input
+                required
+                type="email"
+                placeholder="Email Login Staff"
+                value={newUserEmail}
+                onChange={(e) => setNewUserEmail(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white text-xs"
+              />
+              <input
+                required
+                type="password"
+                placeholder="Password Login"
+                value={newUserPassword}
+                onChange={(e) => setNewUserPassword(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white text-xs"
+              />
+              <select
+                value={newUserRoleId}
+                onChange={(e) => setNewUserRoleId(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white text-xs font-medium"
+              >
+                {roles.map(r => (
+                  <option key={r.id} value={r.id}>{r.name}</option>
+                ))}
+              </select>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsAddUserModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-xs font-medium hover:bg-slate-50"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="flex items-center justify-center gap-1.5 py-2 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold text-xs"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Add User</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
