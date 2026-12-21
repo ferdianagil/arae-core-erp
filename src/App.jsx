@@ -1224,7 +1224,25 @@ const [users, setUsers] = useState(() => {
       })
       .catch(() => {});
   }, [supabaseConfig?.url, supabaseConfig?.anonKey, authSession?.access_token]);
+// Sync Projects, Invoices & SPK Vendors from Supabase on startup/login
+  useEffect(() => {
+    if (!supabaseConfig?.url || !supabaseConfig?.anonKey || !authSession?.access_token) return;
 
+    supabaseRest('projects', 'GET', null, '?select=*&order=created_at.desc')
+      .then((data) => {
+        if (Array.isArray(data) && typeof setProjects === 'function') setProjects(data);
+      });
+
+    supabaseRest('invoices', 'GET', null, '?select=*&order=created_at.desc')
+      .then((data) => {
+        if (Array.isArray(data) && typeof setInvoices === 'function') setInvoices(data);
+      });
+
+    supabaseRest('spk_vendors', 'GET', null, '?select=*&order=created_at.desc')
+      .then((data) => {
+        if (Array.isArray(data) && typeof setSpkList === 'function') setSpkList(data);
+      });
+  }, [supabaseConfig?.url, supabaseConfig?.anonKey, authSession?.access_token]);
   // Helper to push client list changes to Supabase Cloud
   const syncClientToSupabase = async (clientObj, isDelete = false) => {
     const sbUrl = supabaseConfig?.url || '';
