@@ -1240,7 +1240,7 @@ const [users, setUsers] = useState(() => {
 
     supabaseRest('spk_vendors', 'GET', null, '?select=*&order=created_at.desc')
       .then((data) => {
-        if (Array.isArray(data) && typeof setSpkList === 'function') setSpkList(data);
+        if (Array.isArray(data) && typeof setSpks === 'function') setSpks(data);
       });
   }, [supabaseConfig?.url, supabaseConfig?.anonKey, authSession?.access_token]);
   // Helper to push client list changes to Supabase Cloud
