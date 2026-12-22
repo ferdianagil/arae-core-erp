@@ -5387,7 +5387,7 @@ function EmployeeLoansModule({ loans, setLoans, canCreate, canApprove, recordJou
 // 8. AKUNTANSI INTI: COA, JURNAL UMUM & REKONSILIASI REKENING KORAN OTOMATIS
 // ============================================================================
 
-function AccountingModule({ coa, setCoa, journals, recordJournalEntry, bankStatements, setBankStatements, canCreate, canApprove, showToast }) {
+function AccountingModule({ coa, setCoa, journals, recordJournalEntry, bankStatements, setBankStatements, canCreate, canApprove, showToast, supabaseRest }) {
   const [subTab, setSubTab] = useState('reconciliation'); // 'coa' | 'journals' | 'reconciliation'
   const [showCoaModal, setShowCoaModal] = useState(false);
   const [newAcc, setNewAcc] = useState({ code: '', name: '', category: 'Beban Operasional', normalBalance: 'Debit' });
@@ -5887,7 +5887,7 @@ const [editingCoaCode, setEditingCoaCode] = useState(null);
       )}
     </div>
   );
-
+}
 
 // ============================================================================
 // 9. LAPORAN KEUANGAN LENGKAP & FORMAT SPT TAHUNAN BADAN (FORMULIR 1771)
