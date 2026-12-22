@@ -1262,6 +1262,17 @@ const [users, setUsers] = useState(() => {
           }
         }
       });
+    supabaseRest('chart_of_accounts', 'GET', null, '?select=*&order=code.asc')
+      .then((data) => {
+        if (Array.isArray(data) && typeof setCoa === 'function') {
+          setCoa(data.map((a) => ({
+            ...a,
+            subCategory: a.sub_category || a.subCategory || '',
+            normalBalance: a.normal_balance || a.normalBalance || 'Debit',
+            balance: Number(a.balance || 0),
+          })));
+        }
+      });
   }, [supabaseConfig?.url, supabaseConfig?.anonKey, authSession?.access_token]);
   // Helper to push client list changes to Supabase Cloud
   const syncClientToSupabase = async (clientObj, isDelete = false) => {
@@ -5472,14 +5483,67 @@ function AccountingModule({ coa, setCoa, journals, recordJournalEntry, bankState
     reader.readAsText(file);
   };
 
-  const handleAddCoa = (e) => {
+  const handleAddCoa = async (e) => {
     e.preventDefault();
-    setCoa(prev => [...prev, { ...newAcc, subCategory: newAcc.category, balance: 0 }]);
+    const item = { ...newAcc, subCategory: newAcc.category, balance: 0 };
+
+    if (editingCoaCode) {
+      // EDIT existing account
+      setCoa(prev => prev.map(c => c.code === editingCoaCode ? { ...c, ...item, balance: c.balance } : c));
+      if (typeof supabaseRest === 'function') {
+        await supabaseRest('chart_of_accounts', 'PATCH', {
+          name: item.name,
+          category: item.category,
+          sub_category: item.subCategory || '',
+          normal_balance: item.normalBalance || 'Debit',
+        }, `?code=eq.${encodeURIComponent(editingCoaCode)}`);
+      }
+      showToast(`Akun COA ${editingCoaCode} berhasil diperbarui.`);
+    } else {
+      // ADD new account
+      setCoa(prev => [...prev, item]);
+      if (typeof supabaseRest === 'function') {
+        await supabaseRest('chart_of_accounts', 'POST', {
+          code: item.code,
+          name: item.name,
+          category: item.category,
+          sub_category: item.subCategory || '',
+          normal_balance: item.normalBalance || 'Debit',
+          balance: 0,
+        });
+      }
+      showToast(`Akun COA baru ${item.code} - ${item.name} ditambahkan.`);
+    }
+
     setShowCoaModal(false);
+    setEditingCoaCode(null);
     setNewAcc({ code: '', name: '', category: 'Beban Operasional', normalBalance: 'Debit' });
-    showToast(`Akun COA baru ${newAcc.code} - ${newAcc.name} ditambahkan.`);
   };
 
+    showToast(`Akun COA baru ${item.code} - ${item.name} ditambahkan.`);
+  };
+const [editingCoaCode, setEditingCoaCode] = useState(null);
+
+  const handleOpenEditCoa = (acc) => {
+    setEditingCoaCode(acc.code);
+    setNewAcc({
+      code: acc.code,
+      name: acc.name,
+      category: acc.category,
+      normalBalance: acc.normalBalance || acc.normal_balance || 'Debit',
+    });
+    setShowCoaModal(true);
+  };
+
+  const handleDeleteCoa = async (code) => {
+    if (!window.confirm(`Hapus akun COA ${code}?`)) return;
+    setCoa(prev => prev.filter(c => c.code !== code));
+
+    if (typeof supabaseRest === 'function') {
+      await supabaseRest('chart_of_accounts', 'DELETE', null, `?code=eq.${encodeURIComponent(code)}`);
+    }
+    showToast(`Akun COA ${code} berhasil dihapus.`);
+  };
   const handleManualJournal = (e) => {
     e.preventDefault();
     const amt = Number(jrnForm.amount) || 0;
@@ -5698,6 +5762,7 @@ function AccountingModule({ coa, setCoa, journals, recordJournalEntry, bankState
                   <th className="px-4 py-3">Kategori</th>
                   <th className="px-4 py-3 text-center">Saldo Normal</th>
                   <th className="px-4 py-3 text-right">Saldo Berjalan</th>
+                  <th className="px-4 py-3 text-right">Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -5710,6 +5775,22 @@ function AccountingModule({ coa, setCoa, journals, recordJournalEntry, bankState
                     </td>
                     <td className="px-4 py-3 text-center text-xs text-slate-600">{acc.normalBalance}</td>
                     <td className="px-4 py-3 text-right font-mono font-bold text-slate-900">{formatIDR(acc.balance)}</td>
+                    <td className="px-4 py-3 text-right whitespace-nowrap space-x-1">
+  <button
+    type="button"
+    onClick={() => handleOpenEditCoa(acc)}
+    className="px-2 py-1 rounded-lg text-xs font-medium text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200"
+  >
+    Edit
+  </button>
+  <button
+    type="button"
+    onClick={() => handleDeleteCoa(acc.code)}
+    className="px-2 py-1 rounded-lg text-xs font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200"
+  >
+    Hapus
+  </button>
+</td>
                   </tr>
                 ))}
               </tbody>
@@ -5722,11 +5803,11 @@ function AccountingModule({ coa, setCoa, journals, recordJournalEntry, bankState
       {showCoaModal && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl">
-            <h3 className="font-bold text-lg text-slate-900 mb-4">Tambah Akun COA Baru</h3>
+            <h3 className="font-bold text-lg text-slate-900 mb-4">{editingCoaCode ? `Edit Akun COA (${editingCoaCode})` : 'Tambah Akun COA Baru'}</h3>
             <form onSubmit={handleAddCoa} className="space-y-3 text-sm">
               <div>
                 <label className="block font-medium mb-1">Kode Akun</label>
-                <input required type="text" placeholder="6-1006" value={newAcc.code} onChange={e => setNewAcc({ ...newAcc, code: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                <input required disabled={Boolean(editingCoaCode)} type="text" placeholder="6-1006" value={newAcc.code} onChange={e => setNewAcc({ ...newAcc, code: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
               </div>
               <div>
                 <label className="block font-medium mb-1">Nama Akun</label>
