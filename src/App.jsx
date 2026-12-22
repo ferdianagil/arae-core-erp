@@ -2009,6 +2009,7 @@ const [users, setUsers] = useState(() => {
               canCreate={can('accounting', 'create')}
               canApprove={can('accounting', 'approve')}
               showToast={showToast}
+              supabaseRest={supabaseRest}
             />
           )}
 
