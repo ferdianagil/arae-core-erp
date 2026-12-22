@@ -5888,7 +5888,7 @@ const [editingCoaCode, setEditingCoaCode] = useState(null);
       )}
     </div>
   );
-}
+
 
 // ============================================================================
 // 9. LAPORAN KEUANGAN LENGKAP & FORMAT SPT TAHUNAN BADAN (FORMULIR 1771)
