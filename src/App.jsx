@@ -5520,8 +5520,7 @@ function AccountingModule({ coa, setCoa, journals, recordJournalEntry, bankState
     setNewAcc({ code: '', name: '', category: 'Beban Operasional', normalBalance: 'Debit' });
   };
 
-    showToast(`Akun COA baru ${item.code} - ${item.name} ditambahkan.`);
-  };
+   
 const [editingCoaCode, setEditingCoaCode] = useState(null);
 
   const handleOpenEditCoa = (acc) => {
