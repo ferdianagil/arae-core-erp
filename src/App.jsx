@@ -1905,6 +1905,8 @@ const [users, setUsers] = useState(() => {
               canEdit={can('projects', 'edit')}
               canDelete={can('projects', 'delete')}
               showToast={showToast}
+              users={users}
+              supabaseRest={supabaseRest}
             />
           )}
 
@@ -2651,14 +2653,17 @@ function ClientsModule({ clients, setClients, projects, syncClientToSupabase, ca
 // 2. PROYEK & RAB VS REALISASI BIAYA MODULE (DILENGKAPI EDIT & HAPUS PROJECT)
 // ============================================================================
 
-function ProjectsModule({ projects, setProjects, clients, canCreate, canEdit, canDelete, showToast }) {
+function ProjectsModule({ projects, setProjects, clients, users = [], canCreate, canEdit, canDelete, showToast, supabaseRest }) {
   const [selectedProjectId, setSelectedProjectId] = useState(projects[0]?.id);
   const [showNewModal, setShowNewModal] = useState(false);
   const [editingProject, setEditingProject] = useState(null);
   const [deleteConfirmProjectId, setDeleteConfirmProjectId] = useState(null);
 
+  const [rabInputMode, setRabInputMode] = useState('detail'); // 'global' | 'detail'
   const [newProj, setNewProj] = useState({
-    name: '', clientId: clients[0]?.id || '', client: clients[0]?.name || '', clientAddress: clients[0]?.address || '', contractValue: '', siteAdmin: 'Rizky Pratama',
+    name: '', clientId: clients[0]?.id || '', client: clients[0]?.name || '', clientAddress: clients[0]?.address || '', contractValue: '',
+    siteAdmin: users[0]?.name || '',
+    rabGlobal: '',
     rabMaterial: '', rabFinishing: '', rabTukang: '', rabMep: '', rabOps: ''
   });
 
@@ -2673,10 +2678,35 @@ function ProjectsModule({ projects, setProjects, clients, canCreate, canEdit, ca
     }
   };
 
-  const handleCreateProject = (e) => {
+  const toDbProject = (p) => ({
+    id: p.id,
+    client_id: p.clientId || null,
+    name: p.name,
+    client_name: p.client || '',
+    client_address: p.clientAddress || '',
+    contract_value: Number(p.contractValue) || 0,
+    start_date: p.startDate || new Date().toISOString().split('T')[0],
+    end_date: p.endDate || '2027-03-30',
+    progress: Number(p.progress) || 0,
+    status: p.status || 'In Progress',
+    site_admin: p.siteAdmin || '',
+    rab_categories: p.rabCategories || [],
+  });
+
+  const handleCreateProject = async (e) => {
     e.preventDefault();
+    const rabCategories = rabInputMode === 'global'
+      ? [{ category: 'RAB Global (Lump Sum)', rab: Number(newProj.rabGlobal) || 0, actual: 0 }]
+      : [
+          { category: 'Material Utama (Multiplek & Rangka)', rab: Number(newProj.rabMaterial) || 0, actual: 0 },
+          { category: 'Finishing (HPL, Duco & Marmer)', rab: Number(newProj.rabFinishing) || 0, actual: 0 },
+          { category: 'Jasa Tukang & Instalasi Sipil', rab: Number(newProj.rabTukang) || 0, actual: 0 },
+          { category: 'Mekanikal, Elektrikal & Lighting (MEP)', rab: Number(newProj.rabMep) || 0, actual: 0 },
+          { category: 'Operasional & Langsir Lapangan', rab: Number(newProj.rabOps) || 0, actual: 0 },
+        ];
+
     const created = {
-      id: `PRJ-2026-00${projects.length + 1}`,
+      id: `PRJ-2026-${String(projects.length + 1).padStart(3, '0')}`,
       clientId: newProj.clientId || null,
       name: newProj.name,
       client: newProj.client,
@@ -2686,30 +2716,32 @@ function ProjectsModule({ projects, setProjects, clients, canCreate, canEdit, ca
       endDate: '2027-03-30',
       progress: 5,
       status: 'In Progress',
-      siteAdmin: newProj.siteAdmin,
-      rabCategories: [
-        { category: 'Material Utama (Multiplek & Rangka)', rab: Number(newProj.rabMaterial) || 0, actual: 0 },
-        { category: 'Finishing (HPL, Duco & Marmer)', rab: Number(newProj.rabFinishing) || 0, actual: 0 },
-        { category: 'Jasa Tukang & Instalasi Sipil', rab: Number(newProj.rabTukang) || 0, actual: 0 },
-        { category: 'Mekanikal, Elektrikal & Lighting (MEP)', rab: Number(newProj.rabMep) || 0, actual: 0 },
-        { category: 'Operasional & Langsir Lapangan', rab: Number(newProj.rabOps) || 0, actual: 0 },
-      ]
+      siteAdmin: newProj.siteAdmin || '',
+      rabCategories,
     };
+
     setProjects(prev => [created, ...prev]);
     setSelectedProjectId(created.id);
     setShowNewModal(false);
+
+    if (typeof supabaseRest === 'function') {
+      await supabaseRest('projects', 'POST', toDbProject(created));
+    }
     showToast(`Proyek baru "${created.name}" beserta struktur RAB berhasil ditambahkan.`);
   };
 
-  const handleSaveEditedProject = (e) => {
+  const handleSaveEditedProject = async (e) => {
     e.preventDefault();
     if (!editingProject) return;
     setProjects(prev => prev.map(p => p.id === editingProject.id ? editingProject : p));
+    if (typeof supabaseRest === 'function') {
+      await supabaseRest('projects', 'PATCH', toDbProject(editingProject), `?id=eq.${encodeURIComponent(editingProject.id)}`);
+    }
     setEditingProject(null);
     showToast(`Perubahan proyek "${editingProject.name}" dan anggaran RAB berhasil disimpan.`);
   };
 
-  const handleDeleteProject = (projId) => {
+  const handleDeleteProject = async (projId) => {
     const target = projects.find(p => p.id === projId);
     const remaining = projects.filter(p => p.id !== projId);
     setProjects(remaining);
@@ -2717,19 +2749,22 @@ function ProjectsModule({ projects, setProjects, clients, canCreate, canEdit, ca
     if (selectedProjectId === projId) {
       setSelectedProjectId(remaining[0]?.id || null);
     }
+    if (typeof supabaseRest === 'function') {
+      await supabaseRest('projects', 'DELETE', null, `?id=eq.${encodeURIComponent(projId)}`);
+    }
     showToast(`Proyek "${target?.name}" telah dihapus dari daftar.`);
   };
 
-  const handleUpdateProgress = (delta) => {
+  const handleUpdateProgress = async (delta) => {
     if (!canEdit || !selectedProject) return;
-    setProjects(prev => prev.map(p => {
-      if (p.id !== selectedProject.id) return p;
-      const nextProg = Math.max(0, Math.min(100, p.progress + delta));
-      return { ...p, progress: nextProg, status: nextProg === 100 ? 'Completed' : 'In Progress' };
-    }));
+    const nextProg = Math.max(0, Math.min(100, selectedProject.progress + delta));
+    const nextStatus = nextProg === 100 ? 'Completed' : 'In Progress';
+    setProjects(prev => prev.map(p => p.id !== selectedProject.id ? p : { ...p, progress: nextProg, status: nextStatus }));
+    if (typeof supabaseRest === 'function') {
+      await supabaseRest('projects', 'PATCH', { progress: nextProg, status: nextStatus }, `?id=eq.${encodeURIComponent(selectedProject.id)}`);
+    }
     showToast('Progres fisik lapangan diperbarui.');
   };
-
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -2970,33 +3005,75 @@ function ProjectsModule({ projects, setProjects, clients, canCreate, canEdit, ca
                   <input required type="number" placeholder="650000000" value={newProj.contractValue} onChange={e => setNewProj({ ...newProj, contractValue: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
                 </div>
               </div>
+              <div>
+    <label className="block text-xs font-medium text-slate-700 mb-1">Admin Lapangan</label>
+    <select
+      value={newProj.siteAdmin}
+      onChange={e => setNewProj({ ...newProj, siteAdmin: e.target.value })}
+      className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
+    >
+      <option value="">-- Pilih Admin Lapangan --</option>
+      {users.map(u => (
+        <option key={u.id || u.email} value={u.name}>{u.name}</option>
+      ))}
+    </select>
+  </div>
               {!newProj.clientId && (
                 <div>
                   <label className="block font-medium text-slate-700 mb-1">Nama Klien Manual</label>
                   <input required type="text" placeholder="Ibu Ratna Dewi" value={newProj.client} onChange={e => setNewProj({ ...newProj, client: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
                 </div>
               )}
-              <div className="pt-2 border-t border-slate-200">
-                <div className="font-semibold text-slate-800 mb-2">Rincian Anggaran RAB (Rp)</div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs text-slate-600 mb-1">Material Utama</label>
-                    <input type="number" placeholder="180000000" value={newProj.rabMaterial} onChange={e => setNewProj({ ...newProj, rabMaterial: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-slate-600 mb-1">Finishing (HPL/Duco)</label>
-                    <input type="number" placeholder="110000000" value={newProj.rabFinishing} onChange={e => setNewProj({ ...newProj, rabFinishing: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-slate-600 mb-1">Jasa Tukang & Sipil</label>
-                    <input type="number" placeholder="120000000" value={newProj.rabTukang} onChange={e => setNewProj({ ...newProj, rabTukang: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-slate-600 mb-1">MEP & Lighting</label>
-                    <input type="number" placeholder="55000000" value={newProj.rabMep} onChange={e => setNewProj({ ...newProj, rabMep: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
-                  </div>
-                </div>
-              </div>
+              <div className="flex items-center justify-between mb-2">
+    <div className="font-semibold text-slate-800">Rincian Anggaran RAB (Rp)</div>
+    <div className="flex items-center gap-1.5">
+      <button
+        type="button"
+        onClick={() => setRabInputMode('global')}
+        className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${rabInputMode === 'global' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-300'}`}
+      >
+        Global
+      </button>
+      <button
+        type="button"
+        onClick={() => setRabInputMode('detail')}
+        className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${rabInputMode === 'detail' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-300'}`}
+      >
+        Detail
+      </button>
+    </div>
+  </div>
+  {rabInputMode === 'global' ? (
+    <div>
+      <label className="block text-xs text-slate-600 mb-1">Total RAB Global (Lump Sum)</label>
+      <input
+        type="number"
+        placeholder="Contoh: 250000000"
+        value={newProj.rabGlobal}
+        onChange={e => setNewProj({ ...newProj, rabGlobal: e.target.value })}
+        className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+      />
+    </div>
+  ) : (
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div>
+        <label className="block text-xs text-slate-600 mb-1">Material Utama</label>
+        <input type="number" placeholder="180000000" value={newProj.rabMaterial} onChange={e => setNewProj({ ...newProj, rabMaterial: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+      </div>
+      <div>
+        <label className="block text-xs text-slate-600 mb-1">Finishing (HPL/Duco)</label>
+        <input type="number" placeholder="110000000" value={newProj.rabFinishing} onChange={e => setNewProj({ ...newProj, rabFinishing: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+      </div>
+      <div>
+        <label className="block text-xs text-slate-600 mb-1">Jasa Tukang & Sipil</label>
+        <input type="number" placeholder="120000000" value={newProj.rabTukang} onChange={e => setNewProj({ ...newProj, rabTukang: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+      </div>
+      <div>
+        <label className="block text-xs text-slate-600 mb-1">MEP & Lighting</label>
+        <input type="number" placeholder="55000000" value={newProj.rabMep} onChange={e => setNewProj({ ...newProj, rabMep: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+      </div>
+    </div>
+  )}
               <div className="flex justify-end gap-2 pt-3">
                 <button type="button" onClick={() => setShowNewModal(false)} className="px-4 py-2 rounded-xl border border-slate-300 text-slate-700">Batal</button>
                 <button type="submit" className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold">Simpan Proyek & RAB</button>
