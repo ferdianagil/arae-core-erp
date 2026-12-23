@@ -3612,6 +3612,7 @@ function InvoicesModule({ invoices, setInvoices, projects, canCreate, canApprove
       className="w-full px-3 py-2 border border-slate-300 rounded-xl"
     />
   )}
+                </div>
               <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex justify-between items-center">
                 <span className="text-xs text-amber-900 font-medium">Estimasi Nominal Tagihan Termin:</span>
                 <span className="font-bold text-amber-950 font-mono">
