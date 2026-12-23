@@ -24,7 +24,13 @@ const formatIDR = (amount) => {
     maximumFractionDigits: 0,
   }).format(num);
 };
+// Helper format angka dengan titik ribuan (contoh: 50000000 -> "50.000.000")
+const formatDot = (val) => {
+  const raw = String(val ?? '').replace(/\D/g, '');
+  return raw ? Number(raw).toLocaleString('id-ID') : '';
+};
 
+const parseDot = (val) => String(val ?? '').replace(/\D/g, '');
 const formatDate = (dateStr) => {
   if (!dateStr) return '-';
   const d = new Date(dateStr);
