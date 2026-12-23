@@ -1920,6 +1920,7 @@ const [users, setUsers] = useState(() => {
               recordJournalEntry={recordJournalEntry}
               onOpenPrint={(type, invoice) => setPrintPreviewData({ type, invoice })}
               showToast={showToast}
+              supabaseRest={supabaseRest}
             />
           )}
 
@@ -3191,23 +3192,72 @@ function ProjectsModule({ projects, setProjects, clients, users = [], canCreate,
 // 3. INVOICE TRACKER & GENERATOR CETAK A4 (INVOICE TERMIN + KWITANSI)
 // ============================================================================
 
-function InvoicesModule({ invoices, setInvoices, projects, canCreate, canApprove, recordJournalEntry, onOpenPrint, showToast }) {
+function InvoicesModule({ invoices, setInvoices, projects, canCreate, canApprove, recordJournalEntry, onOpenPrint, showToast, supabaseRest }) {
   const [filterProject, setFilterProject] = useState('ALL');
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [editingInvId, setEditingInvId] = useState(null);
+  const [valueMode, setValueMode] = useState('percent'); // 'percent' | 'manual'
   const [newInv, setNewInv] = useState({
+    id: '',
     projectId: projects[0]?.id || '',
-    terminName: 'Termin 4 - Pelunasan Akhir (10%)',
-    terminPercentage: 10,
+    terminName: 'Termin 1 - DP (30%)',
+    terminPercentage: 30,
+    manualAmount: '',
     dueDate: '2026-12-30',
     notes: 'Tagihan termin berdasarkan progres pekerjaan lapangan.'
   });
+
+  const toDbInvoice = (inv) => ({
+    id: inv.id,
+    project_id: inv.projectId,
+    termin_name: inv.terminName,
+    termin_percentage: Number(inv.terminPercentage) || 0,
+    issue_date: inv.issueDate,
+    due_date: inv.dueDate,
+    amount: Number(inv.amount) || 0,
+    paid_amount: Number(inv.paidAmount) || 0,
+    paid_date: inv.paidDate || null,
+    payment_method: inv.paymentMethod || '-',
+    status: inv.status || 'Unpaid',
+    notes: inv.notes || '',
+  });
+
+  const openCreateModal = () => {
+    setEditingInvId(null);
+    setValueMode('percent');
+    setNewInv({
+      id: `INV/ARK/2026/12/0${35 + invoices.length}`,
+      projectId: projects[0]?.id || '',
+      terminName: 'Termin 1 - DP (30%)',
+      terminPercentage: 30,
+      manualAmount: '',
+      dueDate: '2026-12-30',
+      notes: 'Tagihan termin berdasarkan progres pekerjaan lapangan.'
+    });
+    setShowCreateModal(true);
+  };
+
+  const openEditModal = (inv) => {
+    setEditingInvId(inv.id);
+    setValueMode('manual');
+    setNewInv({
+      id: inv.id,
+      projectId: inv.projectId,
+      terminName: inv.terminName,
+      terminPercentage: inv.terminPercentage || 0,
+      manualAmount: inv.amount || '',
+      dueDate: inv.dueDate || '2026-12-30',
+      notes: inv.notes || ''
+    });
+    setShowCreateModal(true);
+  };
 
   // Project-level Invoice Tracker Summary
   const projectTrackerSummary = useMemo(() => {
     return projects.map(proj => {
       const projInvoices = invoices.filter(i => i.projectId === proj.id);
-      const totalBilled = projInvoices.reduce((s, i) => s + i.amount, 0);
-      const totalPaid = projInvoices.reduce((s, i) => s + i.paidAmount, 0);
+      const totalBilled = projInvoices.reduce((s, i) => s + Number(i.amount || 0), 0);
+      const totalPaid = projInvoices.reduce((s, i) => s + Number(i.paidAmount || 0), 0);
       const unbilledContract = Math.max(0, proj.contractValue - totalBilled);
       const outstandingAR = totalBilled - totalPaid;
       return {
@@ -3225,16 +3275,46 @@ function InvoicesModule({ invoices, setInvoices, projects, canCreate, canApprove
     ? invoices
     : invoices.filter(i => i.projectId === filterProject);
 
-  const handleCreateInvoice = (e) => {
+  const handleSaveInvoice = async (e) => {
     e.preventDefault();
     const proj = projects.find(p => p.id === newInv.projectId);
     if (!proj) return;
-    const calculatedAmount = Math.round((proj.contractValue * Number(newInv.terminPercentage)) / 100);
+
+    const calculatedAmount = valueMode === 'manual'
+      ? Number(newInv.manualAmount) || 0
+      : Math.round((proj.contractValue * Number(newInv.terminPercentage)) / 100);
+
+    const calculatedPct = valueMode === 'manual' && proj.contractValue > 0
+      ? Math.round((calculatedAmount / proj.contractValue) * 10000) / 100
+      : Number(newInv.terminPercentage) || 0;
+
+    if (editingInvId) {
+      const updated = invoices.find(i => i.id === editingInvId);
+      if (!updated) return;
+      const nextInv = {
+        ...updated,
+        projectId: proj.id,
+        terminName: newInv.terminName,
+        terminPercentage: calculatedPct,
+        dueDate: newInv.dueDate,
+        amount: calculatedAmount,
+        notes: newInv.notes,
+      };
+      setInvoices(prev => prev.map(i => i.id === editingInvId ? nextInv : i));
+      if (typeof supabaseRest === 'function') {
+        await supabaseRest('invoices', 'PATCH', toDbInvoice(nextInv), `?id=eq.${encodeURIComponent(editingInvId)}`);
+      }
+      setShowCreateModal(false);
+      setEditingInvId(null);
+      showToast(`Invoice ${editingInvId} berhasil diperbarui.`);
+      return;
+    }
+
     const created = {
-      id: `INV/ARK/2026/12/0${35 + invoices.length}`,
+      id: (newInv.id || '').trim() || `INV/ARK/2026/12/0${35 + invoices.length}`,
       projectId: proj.id,
       terminName: newInv.terminName,
-      terminPercentage: Number(newInv.terminPercentage),
+      terminPercentage: calculatedPct,
       issueDate: new Date().toISOString().split('T')[0],
       dueDate: newInv.dueDate,
       amount: calculatedAmount,
@@ -3246,8 +3326,10 @@ function InvoicesModule({ invoices, setInvoices, projects, canCreate, canApprove
     };
 
     setInvoices(prev => [created, ...prev]);
+    if (typeof supabaseRest === 'function') {
+      await supabaseRest('invoices', 'POST', toDbInvoice(created));
+    }
 
-    // Auto-record Receivable & Revenue Journal
     recordJournalEntry({
       date: created.issueDate,
       ref: created.id,
@@ -3255,7 +3337,7 @@ function InvoicesModule({ invoices, setInvoices, projects, canCreate, canApprove
       source: 'Invoice Module',
       lines: [
         { accountCode: '1-1201', accountName: 'Piutang Usaha Proyek (Termin)', debit: calculatedAmount, credit: 0 },
-        { accountCode: '4-1001', accountName: 'Pendapatan Jasa Desain & Build Interior', debit: 0, credit: calculatedAmount },
+        { accountCode: '4-1001', accountName: 'Pendapatan Jasa Desain & Build Interior', debit: 0, credit: calculatedAmount }
       ]
     });
 
@@ -3263,7 +3345,7 @@ function InvoicesModule({ invoices, setInvoices, projects, canCreate, canApprove
     showToast(`Invoice termin ${created.id} berhasil diterbitkan & dijurnal.`);
   };
 
-  const handleMarkPaid = (inv) => {
+  const handleMarkPaid = async (inv) => {
     if (!canApprove) return;
     const remaining = inv.amount - inv.paidAmount;
     if (remaining <= 0) return;
@@ -3280,6 +3362,15 @@ function InvoicesModule({ invoices, setInvoices, projects, canCreate, canApprove
       };
     }));
 
+    if (typeof supabaseRest === 'function') {
+      await supabaseRest('invoices', 'PATCH', {
+        paid_amount: inv.amount,
+        paid_date: today,
+        payment_method: 'Transfer BCA',
+        status: 'Paid',
+      }, `?id=eq.${encodeURIComponent(inv.id)}`);
+    }
+
     recordJournalEntry({
       date: today,
       ref: inv.id,
@@ -3287,7 +3378,7 @@ function InvoicesModule({ invoices, setInvoices, projects, canCreate, canApprove
       source: 'Invoice Module',
       lines: [
         { accountCode: '1-1002', accountName: 'Bank BCA Operasional (604-088-9921)', debit: remaining, credit: 0 },
-        { accountCode: '1-1201', accountName: 'Piutang Usaha Proyek (Termin)', debit: 0, credit: remaining },
+        { accountCode: '1-1201', accountName: 'Piutang Usaha Proyek (Termin)', debit: 0, credit: remaining }
       ]
     });
 
@@ -3305,7 +3396,7 @@ function InvoicesModule({ invoices, setInvoices, projects, canCreate, canApprove
           </div>
           {canCreate && (
             <button
-              onClick={() => setShowCreateModal(true)}
+              onClick={openCreateModal}
               className="flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold text-xs sm:text-sm"
             >
               <Plus className="w-4 h-4" />
@@ -3419,6 +3510,14 @@ function InvoicesModule({ invoices, setInvoices, projects, canCreate, canApprove
                           <FileText className="w-3.5 h-3.5" />
                           <span>Kwitansi A4</span>
                         </button>
+                        <button
+    onClick={() => openEditModal(inv)}
+    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium"
+    title="Edit Invoice"
+  >
+    <Edit3 className="w-3.5 h-3.5" />
+    <span>Edit</span>
+  </button>
                         {inv.status !== 'Paid' && canApprove && (
                           <button
                             onClick={() => handleMarkPaid(inv)}
@@ -3443,10 +3542,11 @@ function InvoicesModule({ invoices, setInvoices, projects, canCreate, canApprove
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
-              <h3 className="font-bold text-lg text-slate-900">Terbitkan Invoice Termin Proyek</h3>
+              <h3 className="font-bold text-lg text-slate-900">{editingInvId ? 'Edit Invoice Termin' : 'Terbitkan Invoice Termin Proyek'}</h3>
               <button onClick={() => setShowCreateModal(false)} className="p-1 text-slate-400 hover:text-slate-700"><X className="w-5 h-5" /></button>
             </div>
-            <form onSubmit={handleCreateInvoice} className="space-y-4 text-sm">
+            <form onSubmit={handleSaveInvoice} className="space-y-4 text-sm">
+              
               <div>
                 <label className="block font-medium text-slate-700 mb-1">Pilih Proyek</label>
                 <select
@@ -3464,11 +3564,43 @@ function InvoicesModule({ invoices, setInvoices, projects, canCreate, canApprove
                   <label className="block font-medium text-slate-700 mb-1">Keterangan Termin Pembayaran</label>
                   <input required type="text" value={newInv.terminName} onChange={e => setNewInv({ ...newInv, terminName: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
                 </div>
-                <div>
-                  <label className="block font-medium text-slate-700 mb-1">Persentase (%)</label>
-                  <input required type="number" min="1" max="100" value={newInv.terminPercentage} onChange={e => setNewInv({ ...newInv, terminPercentage: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
-                </div>
-              </div>
+               <div className="flex items-center gap-2 mb-1.5">
+    <button
+      type="button"
+      onClick={() => setValueMode('percent')}
+      className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${valueMode === 'percent' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-300'}`}
+    >
+      Persentase (%)
+    </button>
+    <button
+      type="button"
+      onClick={() => setValueMode('manual')}
+      className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${valueMode === 'manual' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-300'}`}
+    >
+      Nominal Manual (Rp)
+    </button>
+  </div>
+  {valueMode === 'percent' ? (
+    <input
+      required
+      type="number"
+      min="1"
+      max="100"
+      value={newInv.terminPercentage}
+      onChange={e => setNewInv({ ...newInv, terminPercentage: e.target.value })}
+      className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+    />
+  ) : (
+    <input
+      required
+      type="number"
+      min="1"
+      placeholder="Contoh: 50000000"
+      value={newInv.manualAmount}
+      onChange={e => setNewInv({ ...newInv, manualAmount: e.target.value })}
+      className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+    />
+  )}
               <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex justify-between items-center">
                 <span className="text-xs text-amber-900 font-medium">Estimasi Nominal Tagihan Termin:</span>
                 <span className="font-bold text-amber-950 font-mono">
