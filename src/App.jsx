@@ -2931,7 +2931,7 @@ function ProjectsModule({ projects, setProjects, clients, users = [], canCreate,
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {selectedProject.rabCategories.map((cat, idx) => {
+                {(selectedProject?.rabCategories || selectedProject?.rab_categories || []).map((cat, idx) => {
                   const diff = cat.rab - cat.actual;
                   const pct = cat.rab > 0 ? ((cat.actual / cat.rab) * 100).toFixed(1) : 0;
                   const isOver = diff < 0;
@@ -3135,14 +3135,14 @@ function ProjectsModule({ projects, setProjects, clients, users = [], canCreate,
                     type="button"
                     onClick={() => setEditingProject({
                       ...editingProject,
-                      rabCategories: [...editingProject.rabCategories, { category: 'Kategori Pekerjaan Baru', rab: 0, actual: 0 }]
+                      rabCategories: [(editingProject.rabCategories || editingProject.rab_categories || []), { category: 'Kategori Pekerjaan Baru', rab: 0, actual: 0 }]
                     })}
                     className="text-xs font-semibold text-amber-700 hover:underline"
                   >
                     + Tambah Baris RAB
                   </button>
                 </div>
-                {editingProject.rabCategories.map((cat, idx) => (
+                {(editingProject.rabCategories || editingProject.rab_categories || []).map((cat, idx) => (
                   <div key={idx} className="grid grid-cols-12 gap-2 items-center">
                     <input
                       type="text"
