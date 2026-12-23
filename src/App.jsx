@@ -3934,6 +3934,8 @@ function A4PrintModal({ type, invoice, project, client, allProjectInvoices, onSw
 
 function SpkVendorModule({ spks, setSpks, projects, setProjects, canCreate, canApprove, recordJournalEntry, onPrintSpk, showToast, supabaseRest }) {
   const [showSpkModal, setShowSpkModal] = useState(false);
+  const [expandedSpkId, setExpandedSpkId] = useState(null);
+  const [editingTerm, setEditingTerm] = useState(null);
   const [spkForm, setSpkForm] = useState({
     projectId: projects[0]?.id || '',
     vendorName: '',
@@ -4089,7 +4091,50 @@ function SpkVendorModule({ spks, setSpks, projects, setProjects, canCreate, canA
 
     showToast(`Pembayaran ${term.label} ke ${spk.vendorName} berhasil dijurnal & masuk realisasi proyek.`);
   };
+const handleSaveTermEdit = async (spk) => {
+    if (!editingTerm) return;
+    const updatedTerms = (spk.terms || []).map(t =>
+      t.id === editingTerm.termId
+        ? { ...t, label: editingTerm.label, amount: Number(editingTerm.amount) || 0 }
+        : t
+    );
 
+    setSpks(prev => prev.map(s => (s.id === spk.id ? { ...s, terms: updatedTerms } : s)));
+    if (typeof supabaseRest === 'function') {
+      await supabaseRest('spk_vendors', 'PATCH', { terms: updatedTerms }, `?id=eq.${encodeURIComponent(spk.id)}`);
+    }
+    setEditingTerm(null);
+    showToast('Termin berhasil diperbarui.');
+  };
+
+  const handleAddTermToSpk = async (spk) => {
+    const nextNum = (spk.terms || []).length + 1;
+    const newTerm = {
+      id: `SPK-T${Date.now()}`,
+      label: `Termin ${nextNum} - Progress Mingguan`,
+      amount: 0,
+      status: 'Unpaid',
+      paidDate: null
+    };
+    const updatedTerms = [...(spk.terms || []), newTerm];
+
+    setSpks(prev => prev.map(s => (s.id === spk.id ? { ...s, terms: updatedTerms } : s)));
+    if (typeof supabaseRest === 'function') {
+      await supabaseRest('spk_vendors', 'PATCH', { terms: updatedTerms }, `?id=eq.${encodeURIComponent(spk.id)}`);
+    }
+    setEditingTerm({ spkId: spk.id, termId: newTerm.id, label: newTerm.label, amount: '' });
+    showToast('Termin baru ditambahkan. Silakan edit nominalnya.');
+  };
+
+  const handleDeleteTermFromSpk = async (spk, termId) => {
+    const updatedTerms = (spk.terms || []).filter(t => t.id !== termId);
+    setSpks(prev => prev.map(s => (s.id === spk.id ? { ...s, terms: updatedTerms } : s)));
+    if (typeof supabaseRest === 'function') {
+      await supabaseRest('spk_vendors', 'PATCH', { terms: updatedTerms }, `?id=eq.${encodeURIComponent(spk.id)}`);
+    }
+    showToast('Termin berhasil dihapus.');
+  };
+  
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -4108,66 +4153,202 @@ function SpkVendorModule({ spks, setSpks, projects, setProjects, canCreate, canA
         )}
       </div>
 
-      <div className="space-y-4">
+     <div className="space-y-4">
         {spks.map(spk => {
           const proj = projects.find(p => p.id === spk.projectId);
-          const paidSum = spk.terms.filter(t => t.status === 'Paid').reduce((s, t) => s + t.amount, 0);
+          const terms = spk.terms || [];
+          const paidTerms = terms.filter(t => t.status === 'Paid');
+          const paidSum = paidTerms.reduce((s, t) => s + (Number(t.amount) || 0), 0);
+          const remaining = Math.max(0, (Number(spk.contractValue) || 0) - paidSum);
+          const pct = spk.contractValue > 0 ? Math.min(100, Math.round((paidSum / spk.contractValue) * 100)) : 0;
+          const isOpen = expandedSpkId === spk.id;
+
           return (
-            <div key={spk.id} className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
-              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4">
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-xs font-bold px-2.5 py-0.5 rounded bg-slate-900 text-white">{spk.id}</span>
-                    <span className="font-bold text-base text-slate-900">{spk.vendorName}</span>
-                    <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-900">
-                      Proyek: {proj?.id}
-                    </span>
+            <div key={spk.id} className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden transition-all">
+              {/* Header Kartu Vendor (Klik untuk Expand/Collapse) */}
+              <div
+                onClick={() => setExpandedSpkId(isOpen ? null : spk.id)}
+                className="p-5 cursor-pointer hover:bg-slate-50/80 transition-colors"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-xs font-bold px-2.5 py-0.5 rounded bg-slate-900 text-white">{spk.id}</span>
+                      <span className="font-bold text-base text-slate-900">{spk.vendorName}</span>
+                      <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-900">
+                        Proyek: {proj?.id || spk.projectId || '-'}
+                      </span>
+                    </div>
+                    <div className="font-semibold text-sm text-slate-800">{spk.workTitle}</div>
+                    <div className="text-xs text-slate-500">
+                      PIC Vendor: <strong>{spk.vendorPic}</strong> • Pelaksanaan: {formatDate(spk.startDate)} s/d {formatDate(spk.endDate)} • Retensi: {spk.retentionPercent}%
+                    </div>
                   </div>
-                  <div className="font-semibold text-sm text-slate-800">{spk.workTitle}</div>
-                  <div className="text-xs text-slate-500">
-                    PIC Vendor: <strong>{spk.vendorPic}</strong> • Pelaksanaan: {formatDate(spk.startDate)} s/d {formatDate(spk.endDate)} • Retensi: {spk.retentionPercent}%
-                  </div>
-                </div>
 
-                <div className="flex flex-col items-end gap-2">
-                  <div className="text-right">
-                    <div className="text-xs text-slate-500">Nilai Kontrak SPK</div>
-                    <div className="text-lg font-extrabold font-mono text-slate-900">{formatIDR(spk.contractValue)}</div>
-                    <div className="text-xs text-emerald-700 font-semibold">Terbayar: {formatIDR(paidSum)}</div>
-                  </div>
-                  <button
-                    onClick={() => onPrintSpk(spk)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
-                  >
-                    <Printer className="w-3.5 h-3.5 text-amber-400" />
-                    <span>Cetak SPK Standar A4</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                {spk.terms.map(t => (
-                  <div key={t.id} className={`p-3 rounded-xl border flex flex-col justify-between gap-2 ${
-                    t.status === 'Paid' ? 'bg-emerald-50/70 border-emerald-200' : 'bg-slate-50 border-slate-200'
-                  }`}>
-                    <div>
-                      <div className="text-xs font-bold text-slate-900">{t.label}</div>
-                      <div className="font-mono font-bold text-sm text-slate-900 mt-1">{formatIDR(t.amount)}</div>
-                      <div className="text-[11px] text-slate-500 mt-0.5">
-                        {t.status === 'Paid' ? `Lunas (${formatDate(t.paidDate)})` : 'Menunggu Progres'}
+                  <div className="flex flex-col items-end gap-2">
+                    <div className="text-right">
+                      <div className="text-xs text-slate-500">Nilai Kontrak SPK</div>
+                      <div className="text-lg font-extrabold font-mono text-slate-900">{formatIDR(spk.contractValue)}</div>
+                      <div className="text-xs text-emerald-700 font-semibold">
+                        Terbayar: {formatIDR(paidSum)} ({paidTerms.length}/{terms.length} Termin Lunas)
                       </div>
                     </div>
-                    {t.status !== 'Paid' && canApprove && (
-                      <button
-                        onClick={() => handlePaySpkTerm(spk, t.id)}
-                        className="w-full py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold"
-                      >
-                        Bayar Termin SPK
-                      </button>
-                    )}
+                    <span className="text-xs font-semibold text-slate-500 underline underline-offset-4">
+                      {isOpen ? 'Tutup Detail Termin ▲' : 'Lihat & Edit Termin ▼'}
+                    </span>
                   </div>
-                ))}
+                </div>
+
+                {/* Progress Bar Ringkas */}
+                <div className="mt-4 space-y-1">
+                  <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                    <div className="h-full bg-emerald-500 rounded-full transition-all" style={{ width: `${pct}%` }} />
+                  </div>
+                  <div className="flex justify-between text-[11px] text-slate-500">
+                    <span>Realisasi Pembayaran: <strong>{pct}%</strong></span>
+                    <span>Sisa Kontrak: <strong className="font-mono text-slate-800">{formatIDR(remaining)}</strong></span>
+                  </div>
+                </div>
               </div>
+
+              {/* Detail Termin (Muncul Saat Kartu Diklik) */}
+              {isOpen && (
+                <div className="border-t border-slate-200 bg-slate-50/60 p-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="px-3 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold">
+                        {paidTerms.length} Lunas
+                      </span>
+                      <span className="px-3 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold">
+                        {terms.length - paidTerms.length} Belum Dibayar
+                      </span>
+                      <span className="px-3 py-1 rounded-lg bg-white border border-slate-200 text-slate-700">
+                        Sisa: <strong className="font-mono">{formatIDR(remaining)}</strong>
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {canCreate && (
+                        <button
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); handleAddTermToSpk(spk); }}
+                          className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Tambah Termin</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); onPrintSpk(spk); }}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
+                      >
+                        <Printer className="w-3.5 h-3.5 text-amber-400" />
+                        <span>Cetak SPK A4</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* List Termin Compact & Scrollable (Aman untuk 50+ Termin) */}
+                  <div className="max-h-96 overflow-y-auto rounded-xl border border-slate-200 bg-white divide-y divide-slate-100">
+                    {terms.map((t, idx) => {
+                      const isEditing = editingTerm?.spkId === spk.id && editingTerm?.termId === t.id;
+                      const isPaid = t.status === 'Paid';
+
+                      return (
+                        <div key={t.id || idx} className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50/70">
+                          {isEditing ? (
+                            <div className="flex-1 flex flex-wrap items-center gap-2">
+                              <span className="text-xs font-mono text-slate-400 w-6">{idx + 1}.</span>
+                              <input
+                                type="text"
+                                value={editingTerm.label}
+                                onChange={e => setEditingTerm({ ...editingTerm, label: e.target.value })}
+                                className="flex-1 min-w-[180px] px-2.5 py-1 border border-slate-300 rounded-lg text-xs"
+                              />
+                              <input
+                                type="number"
+                                value={editingTerm.amount}
+                                onChange={e => setEditingTerm({ ...editingTerm, amount: e.target.value })}
+                                className="w-32 px-2.5 py-1 border border-slate-300 rounded-lg text-xs font-mono"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleSaveTermEdit(spk)}
+                                className="px-3 py-1 rounded-lg bg-slate-900 text-white text-xs font-semibold"
+                              >
+                                Simpan
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingTerm(null)}
+                                className="px-2.5 py-1 rounded-lg border border-slate-300 text-xs"
+                              >
+                                Batal
+                              </button>
+                            </div>
+                          ) : (
+                            <>
+                              <div className="flex items-center gap-3 min-w-0">
+                                <span className="text-xs font-mono text-slate-400 w-6">{idx + 1}.</span>
+                                <div>
+                                  <div className="text-xs font-bold text-slate-900">{t.label}</div>
+                                  <div className="text-[11px] text-slate-500">
+                                    {isPaid ? `Lunas (${formatDate(t.paidDate)})` : 'Menunggu Progres'}
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono font-bold text-xs text-slate-900 mr-2">
+                                  {formatIDR(t.amount)}
+                                </span>
+
+                                {isPaid ? (
+                                  <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-[11px] font-bold">
+                                    Lunas
+                                  </span>
+                                ) : (
+                                  <>
+                                    {canCreate && (
+                                      <>
+                                        <button
+                                          type="button"
+                                          onClick={() => setEditingTerm({ spkId: spk.id, termId: t.id, label: t.label, amount: t.amount })}
+                                          className="px-2.5 py-1 rounded-lg border border-slate-300 hover:bg-slate-100 text-slate-700 text-[11px] font-semibold"
+                                        >
+                                          Edit
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleDeleteTermFromSpk(spk, t.id)}
+                                          className="p-1 rounded-lg text-rose-600 hover:bg-rose-50"
+                                          title="Hapus Termin"
+                                        >
+                                          <Trash2 className="w-3.5 h-3.5" />
+                                        </button>
+                                      </>
+                                    )}
+                                    {canApprove && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handlePaySpkTerm(spk, t.id)}
+                                        className="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-[11px] font-bold"
+                                      >
+                                        Bayar Termin
+                                      </button>
+                                    )}
+                                  </>
+                                )}
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           );
         })}
