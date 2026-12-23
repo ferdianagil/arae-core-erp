@@ -2293,8 +2293,9 @@ function DashboardModule({ kpis, projects, invoices, journals = [], pcWallets, p
 
           <div className="space-y-4">
             {projects.map(proj => {
-              const totalRab = proj.rabCategories.reduce((s, c) => s + c.rab, 0);
-              const totalActual = proj.rabCategories.reduce((s, c) => s + c.actual, 0);
+              const rabList = proj.rabCategories || proj.rab_categories || [];
+  const totalRab = rabList.reduce((s, c) => s + (Number(c.rab) || 0), 0);
+  const totalActual = rabList.reduce((s, c) => s + (Number(c.actual) || 0), 0);
               const pct = totalRab > 0 ? Math.round((totalActual / totalRab) * 100) : 0;
               const estMargin = proj.contractValue - totalActual;
 
@@ -2956,8 +2957,9 @@ function ProjectsModule({ projects, setProjects, clients, users = [], canCreate,
               </tbody>
               <tfoot className="bg-slate-900 text-white font-semibold">
                 {(() => {
-                  const sumRab = selectedProject.rabCategories.reduce((s, c) => s + c.rab, 0);
-                  const sumAct = selectedProject.rabCategories.reduce((s, c) => s + c.actual, 0);
+                 const rabList = selectedProject?.rabCategories || selectedProject?.rab_categories || [];
+  const sumRab = rabList.reduce((s, c) => s + (Number(c.rab) || 0), 0);
+  const sumAct = rabList.reduce((s, c) => s + (Number(c.actual) || 0), 0);
                   const sumDiff = sumRab - sumAct;
                   return (
                     <tr>
