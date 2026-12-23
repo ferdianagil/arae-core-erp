@@ -1935,6 +1935,7 @@ const [users, setUsers] = useState(() => {
               recordJournalEntry={recordJournalEntry}
               onPrintSpk={(spk) => setPrintPreviewData({ type: 'spk', spk })}
               showToast={showToast}
+              supabaseRest={supabaseRest}
             />
           )}
 
@@ -3931,7 +3932,7 @@ function A4PrintModal({ type, invoice, project, client, allProjectInvoices, onSw
 // 3B. SPK VENDOR MODULE (SURAT PERINTAH KERJA SUBKONTRAKTOR & CETAK A4)
 // ============================================================================
 
-function SpkVendorModule({ spks, setSpks, projects, setProjects, canCreate, canApprove, recordJournalEntry, onPrintSpk, showToast }) {
+function SpkVendorModule({ spks, setSpks, projects, setProjects, canCreate, canApprove, recordJournalEntry, onPrintSpk, showToast, supabaseRest }) {
   const [showSpkModal, setShowSpkModal] = useState(false);
   const [spkForm, setSpkForm] = useState({
     projectId: projects[0]?.id || '',
@@ -3943,17 +3944,69 @@ function SpkVendorModule({ spks, setSpks, projects, setProjects, canCreate, canA
     contractValue: '',
     retentionPercent: 5,
     startDate: '2026-12-16',
-    endDate: '2027-01-30'
+    endDate: '2027-01-30',
+    terms: [
+      { id: 'SPK-T1', label: 'Termin 1 - DP Pekerjaan (30%)', amount: '', status: 'Unpaid', paidDate: null },
+      { id: 'SPK-T2', label: 'Termin 2 - Progres Lapangan (40%)', amount: '', status: 'Unpaid', paidDate: null },
+      { id: 'SPK-T3', label: 'Termin 3 - BAST & Pelunasan', amount: '', status: 'Unpaid', paidDate: null }
+    ]
   });
 
-  const handleCreateSpk = (e) => {
+  const toDbSpk = (s) => ({
+    id: s.id,
+    project_id: s.projectId || null,
+    vendor_name: s.vendorName || '',
+    vendor_pic: s.vendorPic || '',
+    vendor_address: s.vendorAddress || '',
+    work_title: s.workTitle || '',
+    scope_of_work: s.scopeOfWork || '',
+    contract_value: Number(s.contractValue) || 0,
+    retention_percent: Number(s.retentionPercent) || 0,
+    start_date: s.startDate || null,
+    end_date: s.endDate || null,
+    status: s.status || 'Active',
+    terms: Array.isArray(s.terms) ? s.terms : [],
+  });
+
+  const addTermRow = () => {
+    const nextNum = spkForm.terms.length + 1;
+    setSpkForm(prev => ({
+      ...prev,
+      terms: [
+        ...prev.terms,
+        { id: `SPK-T${Date.now()}`, label: `Termin ${nextNum} - Progress`, amount: '', status: 'Unpaid', paidDate: null }
+      ]
+    }));
+  };
+
+  const updateTermRow = (idx, field, value) => {
+    setSpkForm(prev => {
+      const updated = [...prev.terms];
+      updated[idx] = { ...updated[idx], [field]: value };
+      return { ...prev, terms: updated };
+    });
+  };
+
+  const removeTermRow = (idx) => {
+    setSpkForm(prev => ({
+      ...prev,
+      terms: prev.terms.filter((_, i) => i !== idx)
+    }));
+  };
+
+  const handleCreateSpk = async (e) => {
     e.preventDefault();
     const val = Number(spkForm.contractValue) || 0;
-    const retPct = Number(spkForm.retentionPercent) || 5;
-    const dpAmt = Math.round(val * 0.30);
-    const progAmt = Math.round(val * 0.40);
-    const retAmt = Math.round((val * retPct) / 100);
-    const bastAmt = val - dpAmt - progAmt - retAmt;
+    const retPct = Number(spkForm.retentionPercent) || 0;
+
+    // Jika nominal termin diisi manual pakai itu; jika kosong otomatis bagi rata / default
+    const finalTerms = (spkForm.terms || []).map((t, idx) => ({
+      id: t.id || `SPK-T${idx + 1}`,
+      label: t.label || `Termin ${idx + 1}`,
+      amount: Number(t.amount) || 0,
+      status: 'Unpaid',
+      paidDate: null
+    }));
 
     const created = {
       id: `SPK/ARK/2026/12/0${15 + spks.length}`,
@@ -3968,40 +4021,56 @@ function SpkVendorModule({ spks, setSpks, projects, setProjects, canCreate, canA
       startDate: spkForm.startDate,
       endDate: spkForm.endDate,
       status: 'Active',
-      terms: [
-        { id: 'SPK-T1', label: 'Termin 1 - DP Pekerjaan (30%)', amount: dpAmt, status: 'Unpaid', paidDate: null },
-        { id: 'SPK-T2', label: 'Termin 2 - Progres Lapangan (40%)', amount: progAmt, status: 'Unpaid', paidDate: null },
-        { id: 'SPK-T3', label: `Termin 3 - BAST Selesai (${100 - 70 - retPct}%)`, amount: bastAmt, status: 'Unpaid', paidDate: null },
-        { id: 'SPK-T4', label: `Retensi Garansi Kerja (${retPct}%)`, amount: retAmt, status: 'Unpaid', paidDate: null },
-      ]
+      terms: finalTerms
     };
 
     setSpks(prev => [created, ...prev]);
+    if (typeof supabaseRest === 'function') {
+      await supabaseRest('spk_vendors', 'POST', toDbSpk(created));
+    }
+
     setShowSpkModal(false);
-    setSpkForm({ ...spkForm, vendorName: '', vendorPic: '', workTitle: '', scopeOfWork: '', contractValue: '' });
+    setSpkForm({
+      ...spkForm,
+      vendorName: '',
+      vendorPic: '',
+      workTitle: '',
+      scopeOfWork: '',
+      contractValue: '',
+      terms: [
+        { id: 'SPK-T1', label: 'Termin 1 - DP Pekerjaan (30%)', amount: '', status: 'Unpaid', paidDate: null },
+        { id: 'SPK-T2', label: 'Termin 2 - Progres Lapangan (40%)', amount: '', status: 'Unpaid', paidDate: null },
+        { id: 'SPK-T3', label: 'Termin 3 - BAST & Pelunasan', amount: '', status: 'Unpaid', paidDate: null }
+      ]
+    });
     showToast(`Surat Perintah Kerja ${created.id} berhasil diterbitkan!`);
   };
 
-  const handlePaySpkTerm = (spk, termId) => {
+  const handlePaySpkTerm = async (spk, termId) => {
     if (!canApprove) return;
-    const term = spk.terms.find(t => t.id === termId);
+    const term = (spk.terms || []).find(t => t.id === termId);
     if (!term || term.status === 'Paid') return;
     const today = new Date().toISOString().split('T')[0];
 
+    const updatedTerms = (spk.terms || []).map(t =>
+      t.id === termId ? { ...t, status: 'Paid', paidDate: today } : t
+    );
+
     setSpks(prev => prev.map(s => {
       if (s.id !== spk.id) return s;
-      return {
-        ...s,
-        terms: s.terms.map(t => t.id === termId ? { ...t, status: 'Paid', paidDate: today } : t)
-      };
+      return { ...s, terms: updatedTerms };
     }));
+
+    if (typeof supabaseRest === 'function') {
+      await supabaseRest('spk_vendors', 'PATCH', { terms: updatedTerms }, `?id=eq.${encodeURIComponent(spk.id)}`);
+    }
 
     // Add to Project Actual RAB (Jasa Tukang & Subkon)
     if (spk.projectId) {
       setProjects(prev => prev.map(p => {
         if (p.id !== spk.projectId) return p;
-        const updatedCats = p.rabCategories.map((c, idx) =>
-          idx === 2 ? { ...c, actual: c.actual + term.amount } : c
+        const updatedCats = (p.rabCategories || p.rab_categories || []).map((c, idx) =>
+          idx === 2 ? { ...c, actual: (Number(c.actual) || 0) + (Number(term.amount) || 0) } : c
         );
         return { ...p, rabCategories: updatedCats };
       }));
@@ -4014,7 +4083,7 @@ function SpkVendorModule({ spks, setSpks, projects, setProjects, canCreate, canA
       source: 'SPK Vendor Module',
       lines: [
         { accountCode: '5-1003', accountName: 'HPP - Upah Tukang & Subkontraktor SPK / MEP', debit: term.amount, credit: 0 },
-        { accountCode: '1-1002', accountName: 'Bank BCA Operasional (604-088-9921)', debit: 0, credit: term.amount },
+        { accountCode: '1-1002', accountName: 'Bank BCA Operasional (604-088-9921)', debit: 0, credit: term.amount }
       ]
     });
 
@@ -4155,6 +4224,49 @@ function SpkVendorModule({ spks, setSpks, projects, setProjects, canCreate, canA
                 <div>
                   <label className="block font-medium text-slate-700 mb-1">Target Selesai (BAST)</label>
                   <input required type="date" value={spkForm.endDate} onChange={e => setSpkForm({ ...spkForm, endDate: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                </div>
+              </div>
+              <div className="pt-2 border-t border-slate-200 space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="block font-bold text-slate-800">Jadwal Termin Pembayaran (Fleksibel)</label>
+                  <button
+                    type="button"
+                    onClick={addTermRow}
+                    className="text-xs font-semibold text-amber-700 hover:underline"
+                  >
+                    + Tambah Termin
+                  </button>
+                </div>
+                {(spkForm.terms || []).map((t, idx) => (
+                  <div key={t.id || idx} className="grid grid-cols-12 gap-2 items-center">
+                    <input
+                      required
+                      type="text"
+                      placeholder="Keterangan (mis: Progress Minggu 1)"
+                      value={t.label}
+                      onChange={e => updateTermRow(idx, 'label', e.target.value)}
+                      className="col-span-7 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs"
+                    />
+                    <input
+                      required
+                      type="number"
+                      placeholder="Nominal Rp"
+                      value={t.amount}
+                      onChange={e => updateTermRow(idx, 'amount', e.target.value)}
+                      className="col-span-4 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removeTermRow(idx)}
+                      className="col-span-1 text-rose-600 hover:text-rose-800 flex justify-center"
+                      title="Hapus Termin"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))}
+                <div className="text-right text-xs text-slate-500">
+                  Total Termin: <strong className="font-mono text-slate-800">{formatIDR((spkForm.terms || []).reduce((s, t) => s + (Number(t.amount) || 0), 0))}</strong>
                 </div>
               </div>
               <div className="flex justify-end gap-2 pt-2">
