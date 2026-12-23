@@ -4226,49 +4226,110 @@ function SpkVendorModule({ spks, setSpks, projects, setProjects, canCreate, canA
                   <input required type="date" value={spkForm.endDate} onChange={e => setSpkForm({ ...spkForm, endDate: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
                 </div>
               </div>
-              <div className="pt-2 border-t border-slate-200 space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="block font-bold text-slate-800">Jadwal Termin Pembayaran (Fleksibel)</label>
-                  <button
-                    type="button"
-                    onClick={addTermRow}
-                    className="text-xs font-semibold text-amber-700 hover:underline"
-                  >
-                    + Tambah Termin
-                  </button>
-                </div>
-                {(spkForm.terms || []).map((t, idx) => (
-                  <div key={t.id || idx} className="grid grid-cols-12 gap-2 items-center">
-                    <input
-                      required
-                      type="text"
-                      placeholder="Keterangan (mis: Progress Minggu 1)"
-                      value={t.label}
-                      onChange={e => updateTermRow(idx, 'label', e.target.value)}
-                      className="col-span-7 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs"
-                    />
-                    <input
-                      required
-                      type="number"
-                      placeholder="Nominal Rp"
-                      value={t.amount}
-                      onChange={e => updateTermRow(idx, 'amount', e.target.value)}
-                      className="col-span-4 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs font-mono"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => removeTermRow(idx)}
-                      className="col-span-1 text-rose-600 hover:text-rose-800 flex justify-center"
-                      title="Hapus Termin"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                ))}
-                <div className="text-right text-xs text-slate-500">
-                  Total Termin: <strong className="font-mono text-slate-800">{formatIDR((spkForm.terms || []).reduce((s, t) => s + (Number(t.amount) || 0), 0))}</strong>
-                </div>
-              </div>
+              <div className="pt-2 border-t border-slate-200 space-y-3">
+  <div className="flex items-center justify-between">
+    <label className="block font-bold text-slate-800">Jadwal Termin Pembayaran (Fleksibel)</label>
+    <button
+      type="button"
+      onClick={addTermRow}
+      className="text-xs font-semibold text-amber-700 hover:underline"
+    >
+      + Tambah Termin
+    </button>
+  </div>
+
+  {/* Quick Generator Tool */}
+  <div className="bg-slate-50 p-2 rounded-lg border border-slate-200 flex flex-wrap gap-2 items-center text-xs">
+    <span className="text-slate-600 font-medium">Generate Otomatis:</span>
+    <input
+      type="number"
+      id="genCount"
+      placeholder="Jumlah"
+      className="w-14 px-2 py-1 border rounded"
+      defaultValue={10}
+    />
+    <span>Termin @ Rp</span>
+    <input
+      type="number"
+      id="genAmount"
+      placeholder="Nominal"
+      className="w-28 px-2 py-1 border rounded"
+      defaultValue={2500000}
+    />
+    <button
+      type="button"
+      onClick={() => {
+        const count = Number(document.getElementById('genCount')?.value) || 0;
+        const amt = Number(document.getElementById('genAmount')?.value) || 0;
+        const newTerms = Array.from({ length: count }, (_, i) => ({
+          id: `SPK-T${Date.now()}-${i}`,
+          label: `Termin ${i + 1} - Progress Mingguan`,
+          amount: amt,
+          status: 'Unpaid',
+          paidDate: null
+        }));
+        setSpkForm(prev => ({ ...prev, terms: newTerms }));
+      }}
+      className="bg-slate-800 text-white px-3 py-1 rounded font-medium hover:bg-slate-700"
+    >
+      Generate
+    </button>
+    <span className="text-slate-400 text-[10px] italic">(bisa diedit manual setelah di-generate)</span>
+  </div>
+
+  {/* Scrollable Container */}
+  <div className="max-h-64 overflow-y-auto pr-1 space-y-2 border border-slate-100 rounded-lg p-1 bg-white">
+    {(spkForm.terms || []).map((t, idx) => (
+      <div key={t.id || idx} className="grid grid-cols-12 gap-2 items-center">
+        <span className="col-span-1 text-[10px] font-mono text-slate-400 text-center">
+          {String(idx + 1).padStart(2, '0')}
+        </span>
+        <input
+          required
+          type="text"
+          placeholder="Keterangan (mis: Progress Minggu 1)"
+          value={t.label}
+          onChange={e => updateTermRow(idx, 'label', e.target.value)}
+          className="col-span-6 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs"
+        />
+        <input
+          required
+          type="number"
+          placeholder="Nominal Rp"
+          value={t.amount}
+          onChange={e => updateTermRow(idx, 'amount', e.target.value)}
+          className="col-span-4 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs font-mono"
+        />
+        <button
+          type="button"
+          onClick={() => removeTermRow(idx)}
+          className="col-span-1 text-rose-600 hover:text-rose-800 flex justify-center"
+          title="Hapus Termin"
+        >
+          <Trash2 className="w-4 h-4" />
+        </button>
+      </div>
+    ))}
+  </div>
+
+  <div className="flex justify-between items-center text-xs bg-amber-50 p-2 rounded-lg border border-amber-100">
+    <span className="text-slate-600">Total Jadwal ({spkForm.terms?.length || 0} Termin):</span>
+    <div className="text-right">
+      <strong className="font-mono text-slate-800 text-sm">
+        {formatIDR((spkForm.terms || []).reduce((s, t) => s + (Number(t.amount) || 0), 0))}
+      </strong>
+      {Number(spkForm.contractValue) > 0 && (
+        <span className={`block text-[10px] ${
+          (spkForm.terms || []).reduce((s, t) => s + (Number(t.amount) || 0), 0) === Number(spkForm.contractValue)
+            ? 'text-emerald-600'
+            : 'text-rose-600'
+        }`}>
+          Kontrak SPK: {formatIDR(spkForm.contractValue)}
+        </span>
+      )}
+    </div>
+  </div>
+</div>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setShowSpkModal(false)} className="px-4 py-2 rounded-xl border border-slate-300">Batal</button>
                 <button type="submit" className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold">Terbitkan SPK</button>
