@@ -3934,6 +3934,46 @@ function A4PrintModal({ type, invoice, project, client, allProjectInvoices, onSw
 
 function SpkVendorModule({ spks, setSpks, projects, setProjects, canCreate, canApprove, recordJournalEntry, onPrintSpk, showToast, supabaseRest }) {
   const [showSpkModal, setShowSpkModal] = useState(false);
+  const [editingSpkId, setEditingSpkId] = useState(null);
+
+  const openEditSpkModal = (spk) => {
+    setEditingSpkId(spk.id);
+    setSpkForm({
+      projectId: spk.projectId || spk.project_id || '',
+      vendorName: spk.vendorName || spk.vendor_name || '',
+      vendorPic: spk.vendorPic || spk.vendor_pic || '',
+      vendorAddress: spk.vendorAddress || spk.vendor_address || '',
+      workTitle: spk.workTitle || spk.work_title || '',
+      scopeOfWork: spk.scopeOfWork || spk.scope_of_work || '',
+      contractValue: spk.contractValue ?? spk.contract_value ?? '',
+      retentionPercent: spk.retentionPercent ?? spk.retention_percent ?? 5,
+      startDate: spk.startDate || spk.start_date || '2026-12-16',
+      endDate: spk.endDate || spk.end_date || '2027-01-30',
+      terms: Array.isArray(spk.terms) ? spk.terms : []
+    });
+    setShowSpkModal(true);
+  };
+
+  const closeSpkModal = () => {
+    setShowSpkModal(false);
+    setEditingSpkId(null);
+    setSpkForm(prev => ({
+      ...prev,
+      vendorName: '',
+      vendorPic: '',
+      vendorAddress: '',
+      workTitle: '',
+      scopeOfWork: '',
+      contractValue: '',
+      retentionPercent: 5,
+      terms: [
+        { id: 'SPK-T1', label: 'Termin 1 - DP Pekerjaan (30%)', amount: '', status: 'Unpaid', paidDate: null },
+        { id: 'SPK-T2', label: 'Termin 2 - Progres Lapangan (40%)', amount: '', status: 'Unpaid', paidDate: null },
+        { id: 'SPK-T3', label: 'Termin 3 - BAST & Pelunasan', amount: '', status: 'Unpaid', paidDate: null }
+      ]
+    }));
+  };
+  
   const [expandedSpkId, setExpandedSpkId] = useState(null);
   const [editingTerm, setEditingTerm] = useState(null);
   const [spkForm, setSpkForm] = useState({
@@ -4046,12 +4086,54 @@ function SpkVendorModule({ spks, setSpks, projects, setProjects, canCreate, canA
       ]
     });
     showToast(`Surat Perintah Kerja ${created.id} berhasil diterbitkan!`);
+const totalTermsAmount = finalTerms.reduce((s, t) => s + (Number(t.amount) || 0), 0);
+    if (val > 0 && totalTermsAmount > val) {
+      showToast(`Gagal! Total jadwal termin (${formatIDR(totalTermsAmount)}) melebihi nilai kontrak SPK (${formatIDR(val)}).`);
+      return;
+    }
+
+    if (editingSpkId) {
+      const updated = {
+        id: editingSpkId,
+        projectId: spkForm.projectId,
+        vendorName: spkForm.vendorName,
+        vendorPic: spkForm.vendorPic,
+        vendorAddress: spkForm.vendorAddress || 'Jakarta & Sekitarnya',
+        workTitle: spkForm.workTitle,
+        scopeOfWork: spkForm.scopeOfWork,
+        contractValue: val,
+        retentionPercent: retPct,
+        startDate: spkForm.startDate,
+        endDate: spkForm.endDate,
+        status: 'Active',
+        terms: finalTerms
+      };
+      setSpks(prev => prev.map(s => (s.id === editingSpkId ? { ...s, ...updated } : s)));
+      if (typeof supabaseRest === 'function') {
+        await supabaseRest('spk_vendors', 'PATCH', toDbSpk(updated), `?id=eq.${encodeURIComponent(editingSpkId)}`);
+      }
+      closeSpkModal();
+      showToast(`SPK ${editingSpkId} berhasil diperbarui!`);
+      return;
+    }
+    
   };
 
   const handlePaySpkTerm = async (spk, termId) => {
     if (!canApprove) return;
     const term = (spk.terms || []).find(t => t.id === termId);
     if (!term || term.status === 'Paid') return;
+    const contractVal = Number(spk.contractValue ?? spk.contract_value) || 0;
+    const paidSum = (spk.terms || [])
+      .filter(t => t.status === 'Paid')
+      .reduce((s, t) => s + (Number(t.amount) || 0), 0);
+    const termAmount = Number(term.amount) || 0;
+
+    if (contractVal > 0 && paidSum + termAmount > contractVal) {
+      const sisa = Math.max(0, contractVal - paidSum);
+      showToast(`Gagal! Pembayaran (${formatIDR(termAmount)}) melebihi sisa kontrak SPK (${formatIDR(sisa)}).`);
+      return;
+    }
     const today = new Date().toISOString().split('T')[0];
 
     const updatedTerms = (spk.terms || []).map(t =>
@@ -4098,7 +4180,12 @@ const handleSaveTermEdit = async (spk) => {
         ? { ...t, label: editingTerm.label, amount: Number(editingTerm.amount) || 0 }
         : t
     );
-
+const contractVal = Number(spk.contractValue ?? spk.contract_value) || 0;
+    const totalScheduled = updatedTerms.reduce((s, t) => s + (Number(t.amount) || 0), 0);
+    if (contractVal > 0 && totalScheduled > contractVal) {
+      showToast(`Gagal! Total termin (${formatIDR(totalScheduled)}) melebihi nilai kontrak SPK (${formatIDR(contractVal)}).`);
+      return;
+    }
     setSpks(prev => prev.map(s => (s.id === spk.id ? { ...s, terms: updatedTerms } : s)));
     if (typeof supabaseRest === 'function') {
       await supabaseRest('spk_vendors', 'PATCH', { terms: updatedTerms }, `?id=eq.${encodeURIComponent(spk.id)}`);
@@ -4228,16 +4315,26 @@ const handleSaveTermEdit = async (spk) => {
                     </div>
 
                     <div className="flex items-center gap-2">
-                      {canCreate && (
-                        <button
-                          type="button"
-                          onClick={(e) => { e.stopPropagation(); handleAddTermToSpk(spk); }}
-                          className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          <span>Tambah Termin</span>
-                        </button>
+                   {canCreate && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); openEditSpkModal(spk); }}
+                            className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold"
+                          >
+                            <span>Edit SPK</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); handleAddTermToSpk(spk); }}
+                            className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>Tambah Termin</span>
+                          </button>
+                        </>
                       )}
+                      
                       <button
                         type="button"
                         onClick={(e) => { e.stopPropagation(); onPrintSpk(spk); }}
@@ -4359,8 +4456,10 @@ const handleSaveTermEdit = async (spk) => {
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
-              <h3 className="font-bold text-lg text-slate-900">Terbitkan Surat Perintah Kerja (SPK) Vendor</h3>
-              <button onClick={() => setShowSpkModal(false)}><X className="w-5 h-5 text-slate-400" /></button>
+              <h3 className="font-bold text-lg text-slate-900">
+    {editingSpkId ? `Edit SPK Vendor (${editingSpkId})` : 'Terbitkan Surat Perintah Kerja (SPK) Vendor'}
+  </h3>
+              <button onClick={closeSpkModal}><X className="w-5 h-5 text-slate-400" /></button>
             </div>
             <form onSubmit={handleCreateSpk} className="space-y-3.5 text-sm">
               <div>
@@ -4512,8 +4611,8 @@ const handleSaveTermEdit = async (spk) => {
   </div>
 </div>
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setShowSpkModal(false)} className="px-4 py-2 rounded-xl border border-slate-300">Batal</button>
-                <button type="submit" className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold">Terbitkan SPK</button>
+                <button type="button" onClick={closeSpkModal} className="px-4 py-2 rounded-xl border border-slate-300">Batal</button>
+                <button type="submit" className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold">{editingSpkId ? 'Simpan Perubahan SPK' : 'Terbitkan SPK'}</button>
               </div>
             </form>
           </div>
