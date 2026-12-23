@@ -4370,11 +4370,13 @@ const contractVal = Number(spk.contractValue ?? spk.contract_value) || 0;
                                 className="flex-1 min-w-[180px] px-2.5 py-1 border border-slate-300 rounded-lg text-xs"
                               />
                               <input
-                                type="number"
-                                value={editingTerm.amount}
-                                onChange={e => setEditingTerm({ ...editingTerm, amount: e.target.value })}
-                                className="w-32 px-2.5 py-1 border border-slate-300 rounded-lg text-xs font-mono"
-                              />
+  type="text"
+  inputMode="numeric"
+  placeholder="Nominal Rp"
+  value={formatDot(editingTerm.amount)}
+  onChange={e => setEditingTerm({ ...editingTerm, amount: parseDot(e.target.value) })}
+  className="w-32 px-2.5 py-1 border border-slate-300 rounded-lg text-xs font-mono"
+/>
                               <button
                                 type="button"
                                 onClick={() => handleSaveTermEdit(spk)}
@@ -4495,7 +4497,15 @@ const contractVal = Number(spk.contractValue ?? spk.contract_value) || 0;
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-medium text-slate-700 mb-1">Nilai Kontrak SPK (Rp)</label>
-                  <input required type="number" placeholder="75000000" value={spkForm.contractValue} onChange={e => setSpkForm({ ...spkForm, contractValue: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                  <input
+                    required
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="50.000.000"
+                    value={formatDot(spkForm.contractValue)}
+                    onChange={e => setSpkForm({ ...spkForm, contractValue: parseDot(e.target.value) })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
+                  />
                 </div>
                 <div>
                   <label className="block font-medium text-slate-700 mb-1">Retensi Garansi (%)</label>
@@ -4536,17 +4546,18 @@ const contractVal = Number(spk.contractValue ?? spk.contract_value) || 0;
     />
     <span>Termin @ Rp</span>
     <input
-      type="number"
-      id="genAmount"
-      placeholder="Nominal"
-      className="w-28 px-2 py-1 border rounded"
-      defaultValue={2500000}
-    />
+  type="text"
+  inputMode="numeric"
+  placeholder="2.500.000"
+  value={formatDot(genAmount)}
+  onChange={e => setGenAmount(parseDot(e.target.value))}
+  className="w-28 px-2 py-1 border rounded font-mono"
+/>
     <button
       type="button"
       onClick={() => {
         const count = Number(document.getElementById('genCount')?.value) || 0;
-        const amt = Number(document.getElementById('genAmount')?.value) || 0;
+        const amt = Number(genAmount) || 0;
         const newTerms = Array.from({ length: count }, (_, i) => ({
           id: `SPK-T${Date.now()}-${i}`,
           label: `Termin ${i + 1} - Progress Mingguan`,
@@ -4578,14 +4589,15 @@ const contractVal = Number(spk.contractValue ?? spk.contract_value) || 0;
           onChange={e => updateTermRow(idx, 'label', e.target.value)}
           className="col-span-6 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs"
         />
-        <input
-          required
-          type="number"
-          placeholder="Nominal Rp"
-          value={t.amount}
-          onChange={e => updateTermRow(idx, 'amount', e.target.value)}
-          className="col-span-4 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs font-mono"
-        />
+       <input
+  required
+  type="text"
+  inputMode="numeric"
+  placeholder="Nominal Rp"
+  value={formatDot(t.amount)}
+  onChange={e => updateTermRow(idx, 'amount', parseDot(e.target.value))}
+  className="col-span-4 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs font-mono"
+/>
         <button
           type="button"
           onClick={() => removeTermRow(idx)}
