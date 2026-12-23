@@ -3940,6 +3940,7 @@ function A4PrintModal({ type, invoice, project, client, allProjectInvoices, onSw
 
 function SpkVendorModule({ spks, setSpks, projects, setProjects, canCreate, canApprove, recordJournalEntry, onPrintSpk, showToast, supabaseRest }) {
   const [showSpkModal, setShowSpkModal] = useState(false);
+  const [genAmount, setGenAmount] = useState('2500000');
   const [editingSpkId, setEditingSpkId] = useState(null);
 
   const openEditSpkModal = (spk) => {
