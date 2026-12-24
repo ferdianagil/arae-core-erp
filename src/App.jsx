@@ -1906,18 +1906,19 @@ const [users, setUsers] = useState(() => {
         {/* DYNAMIC MODULE WORKSPACE */}
         <main className="flex-1 p-5 sm:p-8 max-w-7xl w-full mx-auto space-y-7">
           {activeTab === 'dashboard' && (
-            <DashboardModule
-              kpis={kpis}
-              projects={projects}
-              invoices={invoices}
-              journals={journals}
-              pcWallets={pcWallets}
-              purchaseOrders={purchaseOrders}
-              inventory={inventory}
-              companyLoans={companyLoans}
-              employeeLoans={employeeLoans}
-              onNavigate={setActiveTab}
-            />
+<DashboardModule
+  kpis={kpis}
+  projects={projects}
+  invoices={invoices}
+  journals={journals}
+  pcWallets={pcWallets}
+  purchaseOrders={purchaseOrders}
+  spks={spks}
+  inventory={inventory}
+  companyLoans={companyLoans}
+  employeeLoans={employeeLoans}
+  onNavigate={setActiveTab}
+/>
           )}
 
           {activeTab === 'clients' && (
@@ -2121,7 +2122,7 @@ const [users, setUsers] = useState(() => {
 // 1. DASHBOARD MODULE (DILENGKAPI KPI TOTAL REVENUE & ARUS PENDAPATAN)
 // ============================================================================
 
-function DashboardModule({ kpis, projects, invoices, journals = [], pcWallets, purchaseOrders, inventory, companyLoans, employeeLoans, onNavigate }) {
+function DashboardModule({ kpis, projects, invoices, journals = [], pcWallets, purchaseOrders = [], spks = [], inventory, companyLoans, employeeLoans, onNavigate }) {
   const [periodMode, setPeriodMode] = useState('year'); // 'month' | 'year'
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
@@ -2199,6 +2200,30 @@ function DashboardModule({ kpis, projects, invoices, journals = [], pcWallets, p
     : 0;
 
   const revenueCollectionRate = collectedPct;
+
+  const getLiveSpkPaid = (projectId) =>
+  (spks || [])
+    .filter((s) => (s.projectId || s.project_id) === projectId)
+    .reduce(
+      (sum, s) =>
+        sum +
+        (s.terms || [])
+          .filter((t) => t.status === 'Paid')
+          .reduce((ts, t) => ts + (Number(t.amount) || 0), 0),
+      0
+    );
+
+const getLivePoPaid = (projectId) =>
+  (purchaseOrders || [])
+    .filter((p) => (p.projectId || p.project_id) === projectId)
+    .reduce(
+      (sum, p) =>
+        sum +
+        (p.installments || [])
+          .filter((i) => i.status === 'Paid')
+          .reduce((is, i) => is + (Number(i.amount) || 0), 0),
+      0
+    );
   
   return (
     <div className="space-y-6">
@@ -2403,13 +2428,16 @@ function DashboardModule({ kpis, projects, invoices, journals = [], pcWallets, p
           </div>
 
           <div className="space-y-4">
+            
             {projects.map(proj => {
-              const rabList = proj.rabCategories || proj.rab_categories || [];
-  const totalRab = rabList.reduce((s, c) => s + (Number(c.rab) || 0), 0);
-  const totalActual = rabList.reduce((s, c) => s + (Number(c.actual) || 0), 0);
-              const pct = totalRab > 0 ? Math.round((totalActual / totalRab) * 100) : 0;
-              const estMargin = proj.contractValue - totalActual;
-
+             const rabList = proj.rabCategories || proj.rab_categories || [];
+const totalRab = rabList.reduce((s, c) => s + (Number(c.rab) || 0), 0);
+const staticActual = rabList.reduce((s, c) => s + (Number(c.actual) || 0), 0);
+const liveRealisasi = getLiveSpkPaid(proj.id) + getLivePoPaid(proj.id);
+const totalActual = Math.max(staticActual, liveRealisasi);
+const pct = totalRab > 0 ? Math.round((totalActual / totalRab) * 100) : 0;
+const estMargin = (Number(proj.contractValue ?? proj.contract_value) || 0) - totalActual;
+          
               return (
                 <div key={proj.id} className="p-4 rounded-xl border border-stone-200/70 bg-stone-50/40 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
