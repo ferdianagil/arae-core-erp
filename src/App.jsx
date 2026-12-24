@@ -2197,6 +2197,9 @@ function DashboardModule({ kpis, projects, invoices, journals = [], pcWallets, p
   const invoicedPct = totalContract > 0
     ? Math.min(100, Math.round((recognizedRevenue / totalContract) * 100))
     : 0;
+
+  const revenueCollectionRate = collectedPct;
+  
   return (
     <div className="space-y-6">
       {/* TOP KPI CARDS (CLEAN MINIMALIST ARCHITECTURAL STYLE) */}
