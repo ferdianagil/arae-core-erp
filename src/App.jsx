@@ -5322,7 +5322,29 @@ function PurchaseOrderModule({ purchaseOrders, setPurchaseOrders, projects, setP
       installments: (prev.installments || []).filter((_, i) => i !== idx)
     }));
   };
-
+const openEditPo = (po) => {
+    setEditingPoId(po.id);
+    setPoForm({
+      vendor: po.vendor || '',
+      targetType: po.targetType || 'Project',
+      projectId: po.projectId || projects[0]?.id || '',
+      itemsSummary: po.itemsSummary || '',
+      totalAmount: po.totalAmount ?? '',
+      installments: Array.isArray(po.installments) && po.installments.length > 0
+        ? po.installments.map((t, idx) => ({
+            id: t.id || `TERM-${idx + 1}`,
+            label: t.label || `Termin ${idx + 1}`,
+            dueDate: t.dueDate || new Date().toISOString().split('T')[0],
+            amount: t.amount ?? '',
+            status: t.status || 'Unpaid',
+            paidDate: t.paidDate || null
+          }))
+        : [
+            { id: 'TERM-1', label: 'Pembayaran Penuh 100%', dueDate: new Date().toISOString().split('T')[0], amount: po.totalAmount ?? '', status: 'Unpaid', paidDate: null }
+          ]
+    });
+    setShowPoModal(true);
+  };
   const toDbPo = (po) => ({
     id: po.id,
     vendor: po.vendor,
