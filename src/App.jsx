@@ -2254,6 +2254,8 @@ function DashboardModule({ kpis, projects, invoices, journals = [], pcWallets, p
           </div>
         </div>
       </div>
+        <div className="bg-white p-5 rounded-xl border border-stone-200/80">
+          <div className="flex items-center justify-between text-stone-400 text-xs font-medium mb-2.5">
             <span>Saldo Bank BCA</span>
             <Landmark className="w-4 h-4 text-stone-400" />
           </div>
