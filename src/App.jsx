@@ -2183,10 +2183,8 @@ function DashboardModule({ kpis, projects, invoices, journals = [], pcWallets, p
     .filter(inv => inv.status === 'Paid')
     .reduce((sum, inv) => sum + (Number(inv.amount) || 0), 0);
 
-  // Total pendapatan dari jurnal COA 4-xxxx (jika sudah ada jurnal masuk)
-  const totalCoaRevenue = (coa || [])
-    .filter(a => String(a.code || '').startsWith('4-'))
-    .reduce((sum, a) => sum + (Number(a.balance) || 0), 0);
+  // Total pendapatan dari jurnal COA 4-xxxx (diambil dari kpis agar tidak perlu prop coa)
+  const totalCoaRevenue = Number(kpis?.totalRevenueCOA) || 0;
 
   // Pendapatan diakui: utamakan jurnal COA 4-xxxx, lalu total invoice diterbitkan
   const recognizedRevenue = totalCoaRevenue > 0 ? totalCoaRevenue : totalInvoiced;
