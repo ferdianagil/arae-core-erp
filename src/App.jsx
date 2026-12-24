@@ -1230,13 +1230,27 @@ const [users, setUsers] = useState(() => {
       })
       .catch(() => {});
   }, [supabaseConfig?.url, supabaseConfig?.anonKey, authSession?.access_token]);
-// Sync Projects, Invoices & SPK Vendors from Supabase on startup/login
-  useEffect(() => {
+ useEffect(() => {
     if (!supabaseConfig?.url || !supabaseConfig?.anonKey || !authSession?.access_token) return;
 
     supabaseRest('projects', 'GET', null, '?select=*&order=created_at.desc')
       .then((data) => {
-        if (Array.isArray(data) && typeof setProjects === 'function') setProjects(data);
+        if (Array.isArray(data) && typeof setProjects === 'function') {
+          setProjects(data.map((row) => ({
+            ...row,
+            id: row.id,
+            name: row.name || row.project_name || '',
+            client: row.client || row.client_name || '',
+            fieldAdmin: row.fieldAdmin || row.field_admin || row.admin_lapangan || '',
+            startDate: row.startDate || row.start_date || '',
+            endDate: row.endDate || row.end_date || '',
+            contractValue: Number(row.contractValue ?? row.contract_value ?? 0),
+            progress: Number(row.progress ?? 0),
+            rabCategories: Array.isArray(row.rabCategories ?? row.rab_categories)
+              ? (row.rabCategories ?? row.rab_categories)
+              : []
+          })));
+        }
       });
 
     supabaseRest('invoices', 'GET', null, '?select=*&order=created_at.desc')
@@ -1248,7 +1262,23 @@ const [users, setUsers] = useState(() => {
       .then((data) => {
         if (Array.isArray(data) && typeof setSpks === 'function') setSpks(data);
       });
-  supabaseRest('staff_users', 'GET', null, '?select=*&order=created_at.desc')
+
+    supabaseRest('purchase_orders', 'GET', null, '?select=*&order=created_at.desc')
+      .then((data) => {
+        if (Array.isArray(data) && typeof setPurchaseOrders === 'function') {
+          setPurchaseOrders(data.map((row) => ({
+            id: row.id,
+            vendor: row.vendor || '',
+            projectId: row.project_id ?? row.projectId ?? null,
+            targetType: row.target_type ?? row.targetType ?? 'Project',
+            date: row.po_date ?? row.date ?? '',
+            itemsSummary: row.items_summary ?? row.itemsSummary ?? '',
+            totalAmount: Number(row.total_amount ?? row.totalAmount ?? 0),
+            deliveryStatus: row.delivery_status ?? row.deliveryStatus ?? 'Pending',
+            installments: Array.isArray(row.installments) ? row.installments : []
+          })));
+        }
+      });
       .then((data) => {
         if (Array.isArray(data) && typeof setUsers === 'function') {
           const mappedUsers = data.map((u) => ({
