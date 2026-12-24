@@ -2262,7 +2262,6 @@ function DashboardModule({ kpis, projects, invoices, journals = [], pcWallets, p
             <ArrowUpRight className="w-3.5 h-3.5" />
             <span>Terkonsolidasi Jurnal</span>
           </div>
-        </div>
 
         <div className="bg-white p-5 rounded-xl border border-stone-200/80">
           <div className="flex items-center justify-between text-stone-400 text-xs font-medium mb-2.5">
