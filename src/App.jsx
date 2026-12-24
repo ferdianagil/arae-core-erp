@@ -2499,6 +2499,7 @@ function DashboardModule({ kpis, projects, invoices, journals = [], pcWallets, p
         </div>
       </div>
     </div>
+  </div>
   );
 }
 
