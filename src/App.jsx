@@ -2203,7 +2203,7 @@ function DashboardModule({ kpis, projects, invoices, journals = [], pcWallets, p
     <div className="space-y-6">
       {/* TOP KPI CARDS (CLEAN MINIMALIST ARCHITECTURAL STYLE) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-        <{/* Total Revenue Card — Combined View (Deal, Revenue/Invoiced, Cash-In) */}
+        {/* Total Revenue Card — Combined View (Deal, Revenue/Invoiced, Cash-In) */}
       <div className="bg-slate-900 text-white rounded-2xl p-5 flex flex-col justify-between gap-3">
         <div className="flex items-center justify-between text-xs text-slate-400">
           <span>Total Revenue &amp; Kontrak</span>
