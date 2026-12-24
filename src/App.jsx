@@ -1279,6 +1279,7 @@ const [users, setUsers] = useState(() => {
           })));
         }
       });
+   supabaseRest('staff_users', 'GET', null, '?select=*&order=created_at.desc')
       .then((data) => {
         if (Array.isArray(data) && typeof setUsers === 'function') {
           const mappedUsers = data.map((u) => ({
