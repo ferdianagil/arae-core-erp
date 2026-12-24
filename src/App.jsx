@@ -5328,7 +5328,21 @@ function PurchaseOrderModule({ purchaseOrders, setPurchaseOrders, projects, setP
       }
     }
   };
-    }));
+    const handlePayInstallment = (po, termId) => {
+       if (!canApprove) return;
+       const term = po.installments.find(t => t.id === termId);
+       if (!term || term.status === 'Paid') return;
+       const today = new Date().toISOString().split('T')[0];
+
+       setPurchaseOrders(prev => prev.map(item => {
+         if (item.id !== po.id) return item;
+         return {
+           ...item,
+           installments: item.installments.map(t =>
+             t.id === termId ? { ...t, status: 'Paid', paidDate: today } : t
+           )
+         };
+       }));
 
     if (po.projectId) {
       setProjects(prev => prev.map(p => {
