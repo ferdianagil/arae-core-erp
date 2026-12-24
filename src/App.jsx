@@ -2166,25 +2166,94 @@ function DashboardModule({ kpis, projects, invoices, journals = [], pcWallets, p
   const lowStockItems = inventory.filter(item => item.stock <= item.minStock);
   const unpaidInvoices = invoices.filter(i => i.status !== 'Paid');
   const netOperatingMargin = periodStats.netMargin;
-  const revenueCollectionRate = kpis.totalContract > 0 ? Math.round((kpis.totalCollected / kpis.totalContract) * 100) : 0;
+  // 1. Nilai Kontrak / Omset Deal (seluruh proyek aktif)
+  const totalContract = (projects || []).reduce(
+    (sum, p) => sum + (Number(p.contractValue ?? p.contract_value) || 0),
+    0
+  );
+
+  // 2. Total Invoice yang sudah diterbitkan (Accrual / Ditagih)
+  const totalInvoiced = (invoices || []).reduce(
+    (sum, inv) => sum + (Number(inv.amount) || 0),
+    0
+  );
+
+  // 3. Total kas masuk / tertagih dari invoice yang sudah dibayar (Cash-In)
+  const totalCollected = (invoices || [])
+    .filter(inv => inv.status === 'Paid')
+    .reduce((sum, inv) => sum + (Number(inv.amount) || 0), 0);
+
+  // Total pendapatan dari jurnal COA 4-xxxx (jika sudah ada jurnal masuk)
+  const totalCoaRevenue = (coa || [])
+    .filter(a => String(a.code || '').startsWith('4-'))
+    .reduce((sum, a) => sum + (Number(a.balance) || 0), 0);
+
+  // Pendapatan diakui: utamakan jurnal COA 4-xxxx, lalu total invoice diterbitkan
+  const recognizedRevenue = totalCoaRevenue > 0 ? totalCoaRevenue : totalInvoiced;
+
+  // Persentase aman dari NaN%
+  const collectedPct = totalContract > 0
+    ? Math.round((totalCollected / totalContract) * 100)
+    : 0;
+
+  const invoicedPct = totalContract > 0
+    ? Math.min(100, Math.round((recognizedRevenue / totalContract) * 100))
+    : 0;
   return (
     <div className="space-y-6">
       {/* TOP KPI CARDS (CLEAN MINIMALIST ARCHITECTURAL STYLE) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-        <div className="bg-stone-900 text-white p-5 rounded-xl border border-stone-800 shadow-sm">
-          <div className="flex items-center justify-between text-stone-400 text-xs font-medium mb-2.5">
-            <span>Total Revenue</span>
-            <TrendingUp className="w-4 h-4 text-[#E6C79C]" />
+        <{/* Total Revenue Card — Combined View (Deal, Revenue/Invoiced, Cash-In) */}
+      <div className="bg-slate-900 text-white rounded-2xl p-5 flex flex-col justify-between gap-3">
+        <div className="flex items-center justify-between text-xs text-slate-400">
+          <span>Total Revenue &amp; Kontrak</span>
+          <TrendingUp className="w-4 h-4" />
+        </div>
+
+        <div>
+          <div className="text-[11px] text-slate-400">Omset Deal (Kontrak Proyek)</div>
+          <div className="text-2xl font-bold font-mono">{formatIDR(totalContract)}</div>
+        </div>
+
+        {/* Visual Progress Bar: Kontrak (bg) -> Ditagih (sky) -> Cash-In (amber) */}
+        <div className="space-y-1.5">
+          <div className="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden relative">
+            <div
+              className="h-full bg-sky-500/70 rounded-full transition-all duration-500 absolute left-0 top-0"
+              style={{ width: `${invoicedPct}%` }}
+              title={`Revenue / Ditagih: ${invoicedPct}%`}
+            />
+            <div
+              className="h-full bg-amber-400 rounded-full transition-all duration-500 absolute left-0 top-0"
+              style={{ width: `${Math.min(100, collectedPct)}%` }}
+              title={`Kas Masuk: ${collectedPct}%`}
+            />
           </div>
-          <div className="text-lg sm:text-xl font-semibold text-white font-mono tracking-tight">{formatIDR(kpis.totalRevenueCOA)}</div>
-          <div className="mt-2.5 pt-2 border-t border-stone-800 text-[11px] text-stone-300 flex items-center justify-between">
-            <span>Tertagih:</span>
-            <span className="font-medium text-[#E6C79C]">{formatIDR(kpis.totalCollected)} ({revenueCollectionRate}%)</span>
+          <div className="flex items-center justify-between text-[10px] text-slate-400">
+            <span className="flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-sky-500 inline-block" />
+              Ditagih {invoicedPct}%
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-amber-400 inline-block" />
+              Cash-In {collectedPct}%
+            </span>
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-xl border border-stone-200/80">
-          <div className="flex items-center justify-between text-stone-400 text-xs font-medium mb-2.5">
+        <div className="border-t border-slate-800 pt-2.5 space-y-1.5 text-xs">
+          <div className="flex items-center justify-between">
+            <span className="text-slate-400">Revenue (COA / Ditagih):</span>
+            <span className="text-sky-400 font-semibold font-mono">{formatIDR(recognizedRevenue)}</span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="text-slate-400">Kas Masuk (Cash-In):</span>
+            <span className="text-amber-400 font-semibold font-mono">
+              {formatIDR(totalCollected)} ({collectedPct}%)
+            </span>
+          </div>
+        </div>
+      </div>
             <span>Saldo Bank BCA</span>
             <Landmark className="w-4 h-4 text-stone-400" />
           </div>
