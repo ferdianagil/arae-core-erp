@@ -5291,11 +5291,16 @@ function PurchaseOrderModule({ purchaseOrders, setPurchaseOrders, projects, setP
         installments
       };
       setPurchaseOrders(prev => prev.map(p => (p.id === editingPoId ? { ...p, ...updated } : p)));
-      if (typeof supabaseRest === 'function') {
-        await supabaseRest('purchase_orders', 'PATCH', toDbPo(updated), `?id=eq.${encodeURIComponent(editingPoId)}`);
-      }
       closePoModal();
       showToast(`PO ${editingPoId} berhasil diperbarui!`);
+      if (typeof supabaseRest === 'function') {
+        try {
+          await supabaseRest('purchase_orders', 'PATCH', toDbPo(updated), `?id=eq.${encodeURIComponent(editingPoId)}`);
+        } catch (err) {
+          console.error('Supabase PATCH PO error:', err);
+          showToast('Peringatan: PO diperbarui lokal, gagal sinkron ke server.');
+        }
+      }
       return;
     }
 
@@ -5312,27 +5317,17 @@ function PurchaseOrderModule({ purchaseOrders, setPurchaseOrders, projects, setP
     };
 
     setPurchaseOrders(prev => [created, ...prev]);
-    if (typeof supabaseRest === 'function') {
-      await supabaseRest('purchase_orders', 'POST', toDbPo(created));
-    }
     closePoModal();
     showToast(`Purchase Order ${created.id} ke ${created.vendor} berhasil diterbitkan!`);
+    if (typeof supabaseRest === 'function') {
+      try {
+        await supabaseRest('purchase_orders', 'POST', toDbPo(created));
+      } catch (err) {
+        console.error('Supabase POST PO error:', err);
+        showToast('Peringatan: PO tersimpan lokal, gagal sinkron ke server.');
+      }
+    }
   };
-
-  const handlePayInstallment = (po, termId) => {
-    if (!canApprove) return;
-    const term = po.installments.find(t => t.id === termId);
-    if (!term || term.status === 'Paid') return;
-    const today = new Date().toISOString().split('T')[0];
-
-    setPurchaseOrders(prev => prev.map(item => {
-      if (item.id !== po.id) return item;
-      return {
-        ...item,
-        installments: item.installments.map(t =>
-          t.id === termId ? { ...t, status: 'Paid', paidDate: today } : t
-        )
-      };
     }));
 
     if (po.projectId) {
