@@ -5638,8 +5638,7 @@ const toDbPo = (po) => ({
                 <label className="block font-medium text-slate-700 mb-1">Rincian Material / Jasa</label>
                 <textarea required rows="2" placeholder="HPL Taco 50 Lembar + Edging PVC 10 Roll" value={poForm.itemsSummary} onChange={e => setPoForm({ ...poForm, itemsSummary: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
+              <div>
               <label className="block font-medium text-slate-700 mb-1">Total Nilai PO (Rp)</label>
               <input
                 type="text"
