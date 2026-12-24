@@ -1970,6 +1970,7 @@ const [users, setUsers] = useState(() => {
               canApprove={can('po', 'approve')}
               recordJournalEntry={recordJournalEntry}
               showToast={showToast}
+              supabaseRest={supabaseRest}
             />
           )}
 
@@ -4016,7 +4017,17 @@ function SpkVendorModule({ spks, setSpks, projects, setProjects, canCreate, canA
     status: s.status || 'Active',
     terms: Array.isArray(s.terms) ? s.terms : [],
   });
-
+const toDbPo = (po) => ({
+  id: po.id,
+  vendor: po.vendor,
+  project_id: po.projectId || null,
+  target_type: po.targetType || 'Proyek',
+  po_date: po.poDate || new Date().toISOString().split('T')[0],
+  items_summary: po.itemsSummary || '',
+  total_amount: Number(po.totalAmount) || 0,
+  delivery_status: po.deliveryStatus || 'Pending',
+  installments: Array.isArray(po.installments) ? po.installments : []
+});
   const addTermRow = () => {
     const nextNum = spkForm.terms.length + 1;
     setSpkForm(prev => ({
@@ -5061,7 +5072,181 @@ function PettyCashModule({ wallets, setWallets, transactions, setTransactions, p
 // 5. PURCHASE ORDER (PO) VENDOR DENGAN PELACAKAN PEMBAYARAN TERMIN
 // ============================================================================
 
-function PurchaseOrderModule({ purchaseOrders, setPurchaseOrders, projects, setProjects, canCreate, canApprove, recordJournalEntry, showToast }) {
+function PurchaseOrderModule({ purchaseOrders, setPurchaseOrders, projects, setProjects, canCreate, canApprove, recordJournalEntry, showToast, supabaseRest }) {
+  const [editingPoId, setEditingPoId] = useState(null);
+  const [paymentTermType, setPaymentTermType] = useState('CBD'); // CBD | CAD | Tempo | Cicil | Custom
+  const [tempoDays, setTempoDays] = useState(30);
+
+  const applyPaymentTermPreset = (type, totalVal, days = tempoDays) => {
+    const val = Number(totalVal) || 0;
+    const baseDate = new Date(poForm.poDate || Date.now());
+    const addDays = (d) => {
+      const x = new Date(baseDate);
+      x.setDate(x.getDate() + Number(d || 0));
+      return x.toISOString().split('T')[0];
+    };
+
+    if (type === 'CBD') {
+      return [{ id: `PO-T${Date.now()}`, label: 'Cash Before Delivery (CBD) - 100%', dueDate: poForm.poDate, amount: val, status: 'Unpaid', paidDate: null }];
+    }
+    if (type === 'CAD') {
+      return [{ id: `PO-T${Date.now()}`, label: 'Cash After Delivery (CAD) - 100%', dueDate: addDays(3), amount: val, status: 'Unpaid', paidDate: null }];
+    }
+    if (type === 'Tempo') {
+      return [{ id: `PO-T${Date.now()}`, label: `Tempo Net ${days} Hari`, dueDate: addDays(days), amount: val, status: 'Unpaid', paidDate: null }];
+    }
+    if (type === 'Cicil') {
+      const dp = Math.round(val * 0.3);
+      const t2 = Math.round(val * 0.4);
+      const t3 = Math.max(0, val - dp - t2);
+      return [
+        { id: `PO-T${Date.now()}-1`, label: 'Cicilan 1 - DP (30%)', dueDate: poForm.poDate, amount: dp, status: 'Unpaid', paidDate: null },
+        { id: `PO-T${Date.now()}-2`, label: 'Cicilan 2 - Saat Kirim (40%)', dueDate: addDays(14), amount: t2, status: 'Unpaid', paidDate: null },
+        { id: `PO-T${Date.now()}-3`, label: 'Cicilan 3 - Pelunasan (30%)', dueDate: addDays(30), amount: t3, status: 'Unpaid', paidDate: null }
+      ];
+    }
+    return poForm.installments || [];
+  };
+
+  const openEditPoModal = (po) => {
+    setEditingPoId(po.id);
+    setPoForm({
+      vendor: po.vendor || '',
+      projectId: po.projectId || po.project_id || '',
+      targetType: po.targetType || po.target_type || 'Proyek',
+      poDate: po.poDate || po.po_date || new Date().toISOString().split('T')[0],
+      itemsSummary: po.itemsSummary || po.items_summary || '',
+      totalAmount: po.totalAmount ?? po.total_amount ?? '',
+      deliveryStatus: po.deliveryStatus || po.delivery_status || 'Pending',
+      installments: Array.isArray(po.installments) ? po.installments : []
+    });
+    setShowPoModal(true);
+  };
+
+  const closePoModal = () => {
+    setShowPoModal(false);
+    setEditingPoId(null);
+    setPaymentTermType('CBD');
+    setPoForm({
+      vendor: '',
+      projectId: '',
+      targetType: 'Proyek',
+      poDate: new Date().toISOString().split('T')[0],
+      itemsSummary: '',
+      totalAmount: '',
+      deliveryStatus: 'Pending',
+      installments: []
+    });
+  };
+  const handleDeletePo = async (po) => {
+    if (!window.confirm(`Hapus Purchase Order ${po.id} (${po.vendor})?`)) return;
+    setPos(prev => prev.filter(p => p.id !== po.id));
+    if (typeof supabaseRest === 'function') {
+      await supabaseRest('purchase_orders', 'DELETE', null, `?id=eq.${encodeURIComponent(po.id)}`);
+    }
+    showToast(`PO ${po.id} berhasil dihapus.`);
+  };
+
+  const handlePrintPo = (po) => {
+    const proj = projects.find(p => p.id === (po.projectId || po.project_id));
+    const poDate = po.poDate || po.po_date || new Date().toISOString().split('T')[0];
+    const itemsSummary = po.itemsSummary || po.items_summary || '-';
+    const totalAmount = Number(po.totalAmount ?? po.total_amount) || 0;
+    const installments = Array.isArray(po.installments) ? po.installments : [];
+
+    const rowsHtml = installments.length
+      ? installments.map((t, i) => `
+          <tr>
+            <td style="border:1px solid #cbd5e1;padding:6px 8px;text-align:center;">${i + 1}</td>
+            <td style="border:1px solid #cbd5e1;padding:6px 8px;">${t.label || '-'}</td>
+            <td style="border:1px solid #cbd5e1;padding:6px 8px;text-align:center;">${t.dueDate ? formatDate(t.dueDate) : '-'}</td>
+            <td style="border:1px solid #cbd5e1;padding:6px 8px;text-align:right;font-family:monospace;">${formatIDR(t.amount)}</td>
+            <td style="border:1px solid #cbd5e1;padding:6px 8px;text-align:center;">${t.status === 'Paid' ? 'Lunas' : 'Belum Bayar'}</td>
+          </tr>
+        `).join('')
+      : `<tr><td colspan="5" style="border:1px solid #cbd5e1;padding:8px;text-align:center;color:#64748b;">Tidak ada jadwal termin</td></tr>`;
+
+    const win = window.open('', '_blank', 'width=900,height=700');
+    if (!win) {
+      showToast('Popup diblokir browser. Izinkan popup untuk mencetak PO.');
+      return;
+    }
+    win.document.write(`
+      <!doctype html>
+      <html>
+      <head>
+        <title>Cetak PO - ${po.id}</title>
+        <style>
+          body { font-family: Arial, sans-serif; color: #0f172a; padding: 32px; font-size: 13px; }
+          h1 { margin: 0; font-size: 20px; }
+          .header { display: flex; justify-content: space-between; border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 20px; }
+          .grid { display: flex; justify-content: space-between; margin-bottom: 20px; gap: 24px; }
+          table { width: 100%; border-collapse: collapse; margin-top: 8px; margin-bottom: 16px; }
+          .box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 12px; margin-bottom: 16px; }
+          .signs { display: flex; justify-content: space-between; margin-top: 56px; text-align: center; }
+          .sign-col { width: 200px; }
+          .sign-line { border-top: 1px solid #0f172a; margin-top: 64px; padding-top: 4px; font-weight: bold; }
+          @media print { body { padding: 16px; } }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <div>
+            <h1>PURCHASE ORDER (PO)</h1>
+            <div style="color:#475569;margin-top:4px;">PT Arae Inovasi Indonesia • Interior Design &amp; Build</div>
+          </div>
+          <div style="text-align:right;">
+            <div style="font-family:monospace;font-weight:bold;font-size:15px;">${po.id}</div>
+            <div style="color:#475569;margin-top:4px;">Tanggal: ${formatDate(poDate)}</div>
+          </div>
+        </div>
+        <div class="grid">
+          <div>
+            <div style="font-size:11px;color:#64748b;text-transform:uppercase;font-weight:bold;">Kepada Supplier / Vendor</div>
+            <div style="font-weight:bold;font-size:15px;margin-top:2px;">${po.vendor || '-'}</div>
+          </div>
+          <div style="text-align:right;">
+            <div style="font-size:11px;color:#64748b;text-transform:uppercase;font-weight:bold;">Proyek / Tujuan</div>
+            <div style="font-weight:bold;margin-top:2px;">${proj ? `${proj.id} - ${proj.name}` : (po.targetType || po.target_type || 'Stok Gudang / Kantor')}</div>
+          </div>
+        </div>
+        <div class="box">
+          <div style="font-size:11px;color:#64748b;text-transform:uppercase;font-weight:bold;margin-bottom:4px;">Rincian Item / Material</div>
+          <div style="white-space:pre-line;">${itemsSummary}</div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;border:1px solid #0f172a;padding:10px 14px;border-radius:6px;margin-bottom:16px;">
+          <div>
+            <div style="font-size:11px;color:#475569;">Terbilang:</div>
+            <div style="font-style:italic;font-weight:bold;">${typeof terbilang === 'function' ? terbilang(totalAmount) : ''}</div>
+          </div>
+          <div style="text-align:right;">
+            <div style="font-size:11px;color:#475569;">Total Nilai PO</div>
+            <div style="font-family:monospace;font-size:18px;font-weight:bold;">${formatIDR(totalAmount)}</div>
+          </div>
+        </div>
+        <div style="font-size:12px;font-weight:bold;margin-bottom:4px;">Skema Pembayaran / Termin Supplier</div>
+        <table>
+          <thead>
+            <tr style="background:#f1f5f9;">
+              <th style="border:1px solid #cbd5e1;padding:6px 8px;width:36px;">No</th>
+              <th style="border:1px solid #cbd5e1;padding:6px 8px;text-align:left;">Keterangan Term</th>
+              <th style="border:1px solid #cbd5e1;padding:6px 8px;width:110px;">Jatuh Tempo</th>
+              <th style="border:1px solid #cbd5e1;padding:6px 8px;text-align:right;width:140px;">Nominal</th>
+              <th style="border:1px solid #cbd5e1;padding:6px 8px;width:100px;">Status</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+        <div class="signs">
+          <div class="sign-col"><div>Disetujui Oleh,</div><div class="sign-line">PT Arae Inovasi Indonesia</div></div>
+          <div class="sign-col"><div>Diterima Oleh Supplier,</div><div class="sign-line">${po.vendor || 'Supplier'}</div></div>
+        </div>
+        <script>window.onload = () => { window.print(); };</script>
+      </body>
+      </html>
+    `);
+    win.document.close();
+  };
   const [showPoModal, setShowPoModal] = useState(false);
   const [poForm, setPoForm] = useState({
     vendor: '',
@@ -5078,7 +5263,28 @@ function PurchaseOrderModule({ purchaseOrders, setPurchaseOrders, projects, setP
     const dpPct = Number(poForm.dpPercent) || 0;
     const dpAmt = Math.round((total * dpPct) / 100);
     const remAmt = total - dpAmt;
+    const totalScheduled = finalInstallments.reduce((s, t) => s + (Number(t.amount) || 0), 0);
+    if (val > 0 && totalScheduled > val) {
+      showToast(`Gagal! Total termin (${formatIDR(totalScheduled)}) melebihi total nilai PO (${formatIDR(val)}).`);
+      return;
+    }
 
+    if (editingPoId) {
+      const updated = { ...poForm, id: editingPoId, totalAmount: val, installments: finalInstallments };
+      setPos(prev => prev.map(p => (p.id === editingPoId ? { ...p, ...updated } : p)));
+      if (typeof supabaseRest === 'function') {
+        await supabaseRest('purchase_orders', 'PATCH', toDbPo(updated), `?id=eq.${encodeURIComponent(editingPoId)}`);
+      }
+      closePoModal();
+      showToast(`PO ${editingPoId} berhasil diperbarui!`);
+      return;
+    }
+
+    // For new PO, right after setPos(prev => [newPo, ...prev]):
+    if (typeof supabaseRest === 'function') {
+      await supabaseRest('purchase_orders', 'POST', toDbPo(newPo));
+    }
+    closePoModal();
     const created = {
       id: `PO/ARK/2026/12/0${45 + purchaseOrders.length}`,
       vendor: poForm.vendor,
@@ -5188,6 +5394,34 @@ function PurchaseOrderModule({ purchaseOrders, setPurchaseOrders, projects, setP
                   <div className="text-xs text-slate-500">Total Nilai PO</div>
                   <div className="text-lg font-bold font-mono text-slate-900">{formatIDR(po.totalAmount)}</div>
                   <div className="text-xs text-emerald-600 font-semibold">Terbayar: {formatIDR(paidSum)}</div>
+                  <div className="flex items-center gap-2">
+    {canCreate && (
+      <>
+        <button
+          type="button"
+          onClick={() => openEditPoModal(po)}
+          className="px-3 py-1.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold"
+        >
+          Edit PO
+        </button>
+        <button
+          type="button"
+          onClick={() => handleDeletePo(po)}
+          className="px-3 py-1.5 rounded-xl bg-white border border-rose-200 hover:bg-rose-50 text-rose-600 text-xs font-semibold"
+        >
+          Hapus
+        </button>
+      </>
+    )}
+    <button
+      type="button"
+      onClick={() => handlePrintPo(po)}
+      className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
+    >
+      <Printer className="w-3.5 h-3.5 text-amber-400" />
+      <span>Cetak PO A4</span>
+    </button>
+  </div>
                 </div>
               </div>
 
@@ -5232,11 +5466,56 @@ function PurchaseOrderModule({ purchaseOrders, setPurchaseOrders, projects, setP
 
       {/* MODAL BUAT PO BARU */}
       {showPoModal && (
+      <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2">
+    <label className="block text-xs font-bold text-slate-700">Skema Term of Payment Supplier</label>
+    <div className="flex flex-wrap items-center gap-2">
+      <select
+        value={paymentTermType}
+        onChange={(e) => {
+          const type = e.target.value;
+          setPaymentTermType(type);
+          setPoForm(prev => ({
+            ...prev,
+            installments: applyPaymentTermPreset(type, prev.totalAmount, tempoDays)
+          }));
+        }}
+        className="px-3 py-1.5 border border-slate-300 rounded-lg text-xs bg-white"
+      >
+        <option value="CBD">Cash Before Delivery (CBD)</option>
+        <option value="CAD">Cash After Delivery (CAD)</option>
+        <option value="Tempo">Tempo (Net Days)</option>
+        <option value="Cicil">Cicil / Termin Bertahap</option>
+        <option value="Custom">Custom Manual</option>
+      </select>
+
+      {paymentTermType === 'Tempo' && (
+        <div className="flex items-center gap-1 text-xs">
+          <span>Net</span>
+          <input
+            type="number"
+            value={tempoDays}
+            onChange={e => {
+              const d = Number(e.target.value) || 0;
+              setTempoDays(d);
+              setPoForm(prev => ({
+                ...prev,
+                installments: applyPaymentTermPreset('Tempo', prev.totalAmount, d)
+              }));
+            }}
+            className="w-16 px-2 py-1 border rounded-lg font-mono bg-white"
+          />
+          <span>Hari</span>
+        </div>
+      )}
+    </div>
+  </div>
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
-              <h3 className="font-bold text-lg text-slate-900">Buat Purchase Order (PO) Vendor</h3>
-              <button onClick={() => setShowPoModal(false)}><X className="w-5 h-5 text-slate-400" /></button>
+              <h3 className="font-bold text-lg text-slate-900">
+    {editingPoId ? `Edit Purchase Order (${editingPoId})` : 'Buat Purchase Order (PO) Vendor'}
+  </h3>
+              <button onClick={closePoModal}><X className="w-5 h-5 text-slate-400" /></button>
             </div>
             <form onSubmit={handleCreatePo} className="space-y-4 text-sm">
               <div>
@@ -5257,6 +5536,7 @@ function PurchaseOrderModule({ purchaseOrders, setPurchaseOrders, projects, setP
                     <select value={poForm.projectId} onChange={e => setPoForm({ ...poForm, projectId: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl">
                       {projects.map(p => <option key={p.id} value={p.id}>{p.id}</option>)}
                     </select>
+                    
                   </div>
                 )}
               </div>
@@ -5267,7 +5547,14 @@ function PurchaseOrderModule({ purchaseOrders, setPurchaseOrders, projects, setP
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-medium text-slate-700 mb-1">Total Nilai PO (Rp)</label>
-                  <input required type="number" placeholder="25000000" value={poForm.totalAmount} onChange={e => setPoForm({ ...poForm, totalAmount: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                  <input
+    type="text"
+    inputMode="numeric"
+    placeholder="10.000.000"
+    value={formatDot(poForm.totalAmount)}
+    onChange={e => setPoForm({ ...poForm, totalAmount: parseDot(e.target.value) })}
+    className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
+  />
                 </div>
                 <div>
                   <label className="block font-medium text-slate-700 mb-1">Skema DP Awal (%)</label>
