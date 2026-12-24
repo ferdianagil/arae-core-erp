@@ -5256,7 +5256,17 @@ function PurchaseOrderModule({ purchaseOrders, setPurchaseOrders, projects, setP
     totalAmount: '',
     dpPercent: 40
   });
-
+const toDbPo = (po) => ({
+    id: po.id,
+    vendor: po.vendor,
+    project_id: po.projectId || null,
+    target_type: po.targetType || 'Project',
+    po_date: po.poDate || po.date || new Date().toISOString().split('T')[0],
+    items_summary: po.itemsSummary || '',
+    total_amount: Number(po.totalAmount) || 0,
+    delivery_status: po.deliveryStatus || 'Pending',
+    installments: Array.isArray(po.installments) ? po.installments : []
+  });
   const handleCreatePo = async (e) => {
     e.preventDefault();
     const total = Number(poForm.totalAmount) || 0;
