@@ -5254,8 +5254,125 @@ function PurchaseOrderModule({ purchaseOrders, setPurchaseOrders, projects, setP
     projectId: projects[0]?.id || '',
     itemsSummary: '',
     totalAmount: '',
-    dpPercent: 40
+    installments: [
+      { id: 'TERM-1', label: 'Pembayaran Penuh 100%', dueDate: new Date().toISOString().split('T')[0], amount: '', status: 'Unpaid', paidDate: null }
+    ]
   });
+
+  const addPoInstallmentRow = () => {
+    setPoForm(prev => ({
+      ...prev,
+      installments: [
+        ...(prev.installments || []),
+        {
+          id: `TERM-${Date.now()}`,
+          label: `Termin ${(prev.installments || []).length + 1}`,
+          dueDate: new Date().toISOString().split('T')[0],
+          amount: '',
+          status: 'Unpaid',
+          paidDate: null
+        }
+      ]
+    }));
+  };
+
+  const updatePoInstallmentRow = (idx, field, value) => {
+    setPoForm(prev => ({
+      ...prev,
+      installments: (prev.installments || []).map((row, i) =>
+        i === idx ? { ...row, [field]: value } : row
+      )
+    }));
+  };
+
+  const removePoInstallmentRow = (idx) => {
+    setPoForm(prev => ({
+      ...prev,
+      installments: (prev.installments || []).filter((_, i) => i !== idx)
+    }));
+  };
+
+  const toDbPo = (po) => ({
+    id: po.id,
+    vendor: po.vendor,
+    project_id: po.projectId || null,
+    target_type: po.targetType || 'Project',
+    po_date: po.poDate || po.date || new Date().toISOString().split('T')[0],
+    items_summary: po.itemsSummary || '',
+    total_amount: Number(po.totalAmount) || 0,
+    delivery_status: po.deliveryStatus || 'Pending',
+    installments: Array.isArray(po.installments) ? po.installments : []
+  });
+
+  const handleCreatePo = async (e) => {
+    e.preventDefault();
+    const total = Number(poForm.totalAmount) || 0;
+    const rawInstallments = Array.isArray(poForm.installments) ? poForm.installments : [];
+    const installments = rawInstallments.length > 0
+      ? rawInstallments.map((t, idx) => ({
+          id: t.id || `TERM-${idx + 1}`,
+          label: t.label || `Termin ${idx + 1}`,
+          dueDate: t.dueDate || new Date().toISOString().split('T')[0],
+          amount: Number(t.amount) || 0,
+          status: t.status || 'Unpaid',
+          paidDate: t.paidDate || null
+        }))
+      : [
+          { id: 'TERM-1', label: 'Pembayaran Penuh 100%', dueDate: new Date().toISOString().split('T')[0], amount: total, status: 'Unpaid', paidDate: null }
+        ];
+
+    const totalScheduled = installments.reduce((s, t) => s + (Number(t.amount) || 0), 0);
+    if (total > 0 && totalScheduled > total) {
+      showToast(`Gagal! Total termin (${formatIDR(totalScheduled)}) melebihi total nilai PO (${formatIDR(total)}).`);
+      return;
+    }
+
+    if (editingPoId) {
+      const updated = {
+        ...poForm,
+        id: editingPoId,
+        projectId: poForm.targetType === 'Project' ? poForm.projectId : null,
+        totalAmount: total,
+        installments
+      };
+      setPurchaseOrders(prev => prev.map(p => (p.id === editingPoId ? { ...p, ...updated } : p)));
+      closePoModal();
+      showToast(`PO ${editingPoId} berhasil diperbarui!`);
+      if (typeof supabaseRest === 'function') {
+        try {
+          await supabaseRest('purchase_orders', 'PATCH', toDbPo(updated), `?id=eq.${encodeURIComponent(editingPoId)}`);
+        } catch (err) {
+          console.error('Supabase PATCH PO error:', err);
+          showToast(`Peringatan: PO diperbarui lokal, gagal sinkron ke server.`);
+        }
+      }
+      return;
+    }
+
+    const created = {
+      id: `PO/ARK/2026/12/0${45 + purchaseOrders.length}`,
+      vendor: poForm.vendor,
+      projectId: poForm.targetType === 'Project' ? poForm.projectId : null,
+      targetType: poForm.targetType,
+      date: new Date().toISOString().split('T')[0],
+      itemsSummary: poForm.itemsSummary,
+      totalAmount: total,
+      deliveryStatus: 'Pending',
+      installments
+    };
+
+    setPurchaseOrders(prev => [created, ...prev]);
+    closePoModal();
+    showToast(`Purchase Order ${created.id} ke ${created.vendor} berhasil diterbitkan!`);
+    if (typeof supabaseRest === 'function') {
+      try {
+        await supabaseRest('purchase_orders', 'POST', toDbPo(created));
+      } catch (err) {
+        console.error('Supabase POST PO error:', err);
+        showToast('Peringatan: PO tersimpan lokal, gagal sinkron ke server.');
+      }
+    }
+  };
 const toDbPo = (po) => ({
     id: po.id,
     vendor: po.vendor,
@@ -5403,93 +5520,85 @@ const toDbPo = (po) => ({
 
       <div className="space-y-4">
         {purchaseOrders.map(po => {
-          const paidSum = po.installments.filter(t => t.status === 'Paid').reduce((s, t) => s + t.amount, 0);
-          const proj = projects.find(p => p.id === po.projectId);
-          return (
-            <div key={po.id} className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
-              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4">
-                <div>
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="font-mono text-xs font-bold px-2.5 py-0.5 rounded bg-slate-900 text-white">{po.id}</span>
-                    <span className="font-bold text-slate-900 text-base">{po.vendor}</span>
-                    <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700">
-                      {po.targetType === 'Project' ? `Proyek: ${proj?.id}` : 'Stok Gudang'}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-600">{po.itemsSummary}</p>
+        const paidSum = po.installments.filter(t => t.status === 'Paid').reduce((s, t) => s + t.amount, 0);
+        const proj = projects.find(p => p.id === po.projectId);
+        return (
+          <div key={po.id} className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+            {/* Compact Header Row */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-slate-900 text-white">{po.id}</span>
+                  <span className="font-bold text-slate-900 text-sm">{po.vendor}</span>
+                  <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600">
+                    {po.targetType === 'Project' ? (proj?.id || po.projectId || 'Proyek') : 'Stok Gudang'}
+                  </span>
                 </div>
-                <div className="text-right">
-                  <div className="text-xs text-slate-500">Total Nilai PO</div>
-                  <div className="text-lg font-bold font-mono text-slate-900">{formatIDR(po.totalAmount)}</div>
-                  <div className="text-xs text-emerald-600 font-semibold">Terbayar: {formatIDR(paidSum)}</div>
-                  <div className="flex items-center gap-2">
-    {canCreate && (
-      <>
-        <button
-          type="button"
-          onClick={() => openEditPoModal(po)}
-          className="px-3 py-1.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold"
-        >
-          Edit PO
-        </button>
-        <button
-          type="button"
-          onClick={() => handleDeletePo(po)}
-          className="px-3 py-1.5 rounded-xl bg-white border border-rose-200 hover:bg-rose-50 text-rose-600 text-xs font-semibold"
-        >
-          Hapus
-        </button>
-      </>
-    )}
-    <button
-      type="button"
-      onClick={() => handlePrintPo(po)}
-      className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
-    >
-      <Printer className="w-3.5 h-3.5 text-amber-400" />
-      <span>Cetak PO A4</span>
-    </button>
-  </div>
-                </div>
+                {po.itemsSummary && <p className="text-xs text-slate-500 mt-0.5 truncate max-w-xl">{po.itemsSummary}</p>}
               </div>
 
-              <div>
-                <div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Jadwal Pembayaran Bertahap (Installment / Termin Vendor)</div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {po.installments.map(term => (
-                    <div key={term.id} className={`p-3.5 rounded-xl border flex flex-col justify-between gap-2 ${
-                      term.status === 'Paid' ? 'bg-emerald-50/60 border-emerald-200' : 'bg-slate-50 border-slate-200'
-                    }`}>
-                      <div>
-                        <div className="flex justify-between items-center text-xs font-semibold text-slate-900">
-                          <span>{term.label}</span>
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                            term.status === 'Paid' ? 'bg-emerald-600 text-white' : 'bg-amber-200 text-amber-900'
-                          }`}>
-                            {term.status === 'Paid' ? 'LUNAS' : 'UNPAID'}
-                          </span>
-                        </div>
-                        <div className="text-sm font-bold font-mono text-slate-900 mt-1">{formatIDR(term.amount)}</div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">
-                          {term.status === 'Paid' ? `Dibayar: ${formatDate(term.paidDate)}` : `Jatuh Tempo: ${formatDate(term.dueDate)}`}
-                        </div>
-                      </div>
-
-                      {term.status !== 'Paid' && canApprove && (
-                        <button
-                          onClick={() => handlePayInstallment(po, term.id)}
-                          className="w-full py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition"
-                        >
-                          Bayar Termin Ini
-                        </button>
-                      )}
-                    </div>
-                  ))}
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="text-right">
+                  <div className="text-sm font-bold font-mono text-slate-900">{formatIDR(po.totalAmount)}</div>
+                  <div className="text-[11px] text-emerald-600 font-medium">Terbayar: {formatIDR(paidSum)}</div>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => openEditPo(po)}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    Edit PO
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeletePo(po.id)}
+                    className="px-2.5 py-1.5 rounded-lg border border-rose-200 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                  >
+                    Hapus
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handlePrintPo(po)}
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-medium hover:bg-slate-800"
+                  >
+                    Cetak PO A4
+                  </button>
                 </div>
               </div>
             </div>
-          );
-        })}
+
+            {/* Compact Termin List */}
+            <div className="border-t border-slate-100 pt-2 divide-y divide-slate-100">
+              {po.installments.map(term => (
+                <div key={term.id} className="py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                      term.status === 'Paid' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'
+                    }`}>
+                      {term.status}
+                    </span>
+                    <span className="font-medium text-slate-800">{term.label}</span>
+                    <span className="text-slate-400">• {term.dueDate || '-'}</span>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className="font-mono font-semibold text-slate-900">{formatIDR(term.amount)}</span>
+                    {term.status !== 'Paid' && (
+                      <button
+                        type="button"
+                        onClick={() => handlePayInstallment(po, term.id)}
+                        className="px-3 py-1 rounded-lg bg-slate-900 text-white font-medium hover:bg-slate-800"
+                      >
+                        Bayar
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })}
       </div>
 
       {/* MODAL BUAT PO BARU */}
@@ -5531,64 +5640,66 @@ const toDbPo = (po) => ({
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">Total Nilai PO (Rp)</label>
-                  <input
-    type="text"
-    inputMode="numeric"
-    placeholder="10.000.000"
-    value={formatDot(poForm.totalAmount)}
-    onChange={e => setPoForm({ ...poForm, totalAmount: parseDot(e.target.value) })}
-    className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
-  />
-                </div>
-                <div>
-                  <label className="block font-medium text-slate-700 mb-1">Skema DP Awal (%)</label>
-                  <input required type="number" min="0" max="100" value={poForm.dpPercent} onChange={e => setPoForm({ ...poForm, dpPercent: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
-                </div>
-              </div>
-              <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2">
-    <label className="block text-xs font-bold text-slate-700">Skema Term of Payment Supplier</label>
-    <div className="flex flex-wrap items-center gap-2">
-      <select
-        value={paymentTermType}
-        onChange={(e) => {
-          const type = e.target.value;
-          setPaymentTermType(type);
-          setPoForm(prev => ({
-            ...prev,
-            installments: applyPaymentTermPreset(type, prev.totalAmount, tempoDays)
-          }));
-        }}
-        className="px-3 py-1.5 border border-slate-300 rounded-lg text-xs bg-white"
-      >
-        <option value="CBD">Cash Before Delivery (CBD)</option>
-        <option value="CAD">Cash After Delivery (CAD)</option>
-        <option value="Tempo">Tempo (Net Days)</option>
-        <option value="Cicil">Cicil / Termin Bertahap</option>
-        <option value="Custom">Custom Manual</option>
-      </select>
+              <label className="block font-medium text-slate-700 mb-1">Total Nilai PO (Rp)</label>
+              <input
+                type="text"
+                inputMode="numeric"
+                placeholder="10.000.000"
+                value={formatDot(poForm.totalAmount)}
+                onChange={e => setPoForm({ ...poForm, totalAmount: parseDot(e.target.value) })}
+                className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
+              />
+            </div>
 
-      {paymentTermType === 'Tempo' && (
-        <div className="flex items-center gap-1 text-xs">
-          <span>Net</span>
-          <input
-            type="number"
-            value={tempoDays}
-            onChange={e => {
-              const d = Number(e.target.value) || 0;
-              setTempoDays(d);
-              setPoForm(prev => ({
-                ...prev,
-                installments: applyPaymentTermPreset('Tempo', prev.totalAmount, d)
-              }));
-            }}
-            className="w-16 px-2 py-1 border rounded-lg font-mono bg-white"
-          />
-          <span>Hari</span>
-        </div>
-      )}
-    </div>
-  </div>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-bold text-slate-700">Jadwal Termin Pembayaran (Manual)</label>
+                <button
+                  type="button"
+                  onClick={addPoInstallmentRow}
+                  className="text-xs font-semibold text-slate-900 hover:underline"
+                >
+                  + Tambah Termin
+                </button>
+              </div>
+              <div className="max-h-56 overflow-y-auto space-y-2 pr-1">
+                {(poForm.installments || []).map((t, idx) => (
+                  <div key={t.id || idx} className="grid grid-cols-12 gap-2 items-center">
+                    <input
+                      required
+                      type="text"
+                      placeholder="Keterangan (mis: DP 30%)"
+                      value={t.label}
+                      onChange={e => updatePoInstallmentRow(idx, 'label', e.target.value)}
+                      className="col-span-5 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs"
+                    />
+                    <input
+                      required
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="Nominal Rp"
+                      value={formatDot(t.amount)}
+                      onChange={e => updatePoInstallmentRow(idx, 'amount', parseDot(e.target.value))}
+                      className="col-span-3 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs font-mono"
+                    />
+                    <input
+                      type="date"
+                      value={t.dueDate || ''}
+                      onChange={e => updatePoInstallmentRow(idx, 'dueDate', e.target.value)}
+                      className="col-span-3 px-2 py-1.5 border border-slate-300 rounded-lg text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removePoInstallmentRow(idx)}
+                      className="col-span-1 text-rose-600 hover:text-rose-800 text-center font-bold"
+                      title="Hapus Termin"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={closePoModal} className="px-4 py-2 rounded-xl border border-slate-300">Batal</button>
                 <button type="submit" className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold">{editingPoId ? 'Simpan Perubahan PO' : 'Terbitkan PO'}</button>
