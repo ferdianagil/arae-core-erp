@@ -2265,6 +2265,7 @@ function DashboardModule({ kpis, projects, invoices, journals = [], pcWallets, p
             <ArrowUpRight className="w-3.5 h-3.5" />
             <span>Terkonsolidasi Jurnal</span>
           </div>
+        </div>
 
         <div className="bg-white p-5 rounded-xl border border-stone-200/80">
           <div className="flex items-center justify-between text-stone-400 text-xs font-medium mb-2.5">
@@ -2279,7 +2280,7 @@ function DashboardModule({ kpis, projects, invoices, journals = [], pcWallets, p
 
         <div className="bg-white p-5 rounded-xl border border-stone-200/80">
           <div className="flex items-center justify-between text-stone-400 text-xs font-medium mb-2.5">
-            <span>Hutang Vendor & SPK</span>
+            <span>Hutang Vendor &amp; SPK</span>
             <ShoppingCart className="w-4 h-4 text-stone-400" />
           </div>
           <div className="text-lg sm:text-xl font-semibold text-stone-900 font-mono tracking-tight">{formatIDR(kpis.vendorPayable)}</div>
@@ -2290,7 +2291,7 @@ function DashboardModule({ kpis, projects, invoices, journals = [], pcWallets, p
 
         <div className="bg-white p-5 rounded-xl border border-stone-200/80">
           <div className="flex items-center justify-between text-stone-400 text-xs font-medium mb-2.5">
-            <span>Petty Cash & Kasbon</span>
+            <span>Petty Cash &amp; Kasbon</span>
             <Wallet className="w-4 h-4 text-stone-400" />
           </div>
           <div className="text-lg sm:text-xl font-semibold text-stone-900 font-mono tracking-tight">{formatIDR(kpis.totalPettyCash)}</div>
