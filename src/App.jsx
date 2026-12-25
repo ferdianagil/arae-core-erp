@@ -1978,7 +1978,7 @@ const [users, setUsers] = useState(() => {
           )}
 
           {activeTab === 'petty_cash' && (
-            <Module
+            <PettyCashModule
               wallets={pcWallets}
               setWallets={setPcWallets}
               transactions={pcTransactions}
@@ -1989,6 +1989,7 @@ const [users, setUsers] = useState(() => {
               canApprove={can('petty_cash', 'approve')}
               recordJournalEntry={recordJournalEntry}
               showToast={showToast}
+              supabaseRest={supabaseRest}
             />
           )}
 
