@@ -5328,7 +5328,6 @@ const formatDot = (val) => {
               </div>
             </form>
           </div>
-        </div>
       )}
     </div>
   );
