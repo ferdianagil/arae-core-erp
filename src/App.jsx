@@ -5344,7 +5344,6 @@ const formatDot = (val) => {
             </button>
           </div>
         )}
-      </div>
     
       {/* MODAL INPUT PETTY CASH */}
       {showTxModal && (
