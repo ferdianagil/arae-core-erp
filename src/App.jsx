@@ -3287,7 +3287,7 @@ const parseDot = (val) => String(val ?? '').replace(/\D/g, '');
                 </div>
                 <div>
                   <label className="block font-medium text-slate-700 mb-1">Nilai Kontrak (Rp)</label>
-                  <<input
+                  <input
   required
   type="text"
   inputMode="numeric"
