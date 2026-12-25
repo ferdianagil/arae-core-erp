@@ -5182,13 +5182,34 @@ const formatDot = (val) => {
           <p className="text-xs text-slate-500">Pemisahan mutasi kas kecil kantor dengan kas operasional masing-masing proyek di lapangan</p>
         </div>
         {canCreate && (
-          <button
-            onClick={() => setShowTxModal(true)}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold text-sm shadow-sm"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Catat Transaksi / Top-Up Kas</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowWalletModal(true)}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 font-semibold text-sm shadow-sm"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Tambah Dompet Kas</span>
+            </button>
+            <button
+              onClick={() => {
+                if (wallets.length === 0) {
+                  showToast('Buat Dompet Kas terlebih dahulu!');
+                  setShowWalletModal(true);
+                  return;
+                }
+                setTxForm(prev => ({
+                  ...prev,
+                  walletId: prev.walletId && wallets.some(w => w.id === prev.walletId) ? prev.walletId : wallets[0].id
+                }));
+                setShowTxModal(true);
+              }}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold text-sm shadow-sm"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Catat Transaksi / Top-Up Kas</span>
+            </button>
+          </div>
         )}
       </div>
 
@@ -5318,33 +5339,6 @@ const formatDot = (val) => {
         </div>
       </div>
       
-        {canCreate && (
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowWalletModal(true)}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 font-semibold text-sm shadow-sm"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Tambah Dompet Kas</span>
-            </button>
-            <button
-              onClick={() => {
-                if (wallets.length === 0) {
-                  showToast('Buat Dompet Kas terlebih dahulu!');
-                  setShowWalletModal(true);
-                  return;
-                }
-                setTxForm(prev => ({ ...prev, walletId: prev.walletId && wallets.some(w => w.id === prev.walletId) ? prev.walletId : wallets[0].id }));
-                setShowTxModal(true);
-              }}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold text-sm shadow-sm"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Catat Transaksi / Top-Up Kas</span>
-            </button>
-          </div>
-        )}
     
       {/* MODAL INPUT PETTY CASH */}
       {showTxModal && (
