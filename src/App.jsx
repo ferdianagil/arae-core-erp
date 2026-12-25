@@ -3331,31 +3331,33 @@ const parseDot = (val) => String(val ?? '').replace(/\D/g, '');
                     + Tambah Baris RAB
                   </button>
                 </div>
-                {(editingProject.rabCategories || editingProject.rab_categories || []).map((cat, idx) => (
-                  <div key={idx} className="grid grid-cols-12 gap-2 items-center">
-                    <input
-                      type="text"
-                      value={cat.category}
-                      onChange={e => {
-                        const updated = [...editingProject.rabCategories];
-                        updated[idx].category = e.target.value;
-                        setEditingProject({ ...editingProject, rabCategories: updated });
-                      }}
-                      className="col-span-7 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs"
-                    />
-                    <input
-                      type="number"
-                      value={cat.rab}
-                      onChange={e => {
-                        const updated = [...editingProject.rabCategories];
-                        updated[idx].rab = Number(e.target.value) || 0;
-                        setEditingProject({ ...editingProject, rabCategories: updated });
-                      }}
-                      className="col-span-4 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs font-mono"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
+               {(editingProject.rabCategories || editingProject.rab_categories || []).map((cat, idx) => (
+  <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+    <input
+      type="text"
+      value={cat.category}
+      onChange={e => {
+        const updated = [...editingProject.rabCategories];
+        updated[idx].category = e.target.value;
+        setEditingProject({ ...editingProject, rabCategories: updated });
+      }}
+      className="col-span-7 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs"
+    />
+    <input
+      type="text"
+      inputMode="numeric"
+      placeholder="0"
+      value={formatDot(cat.rab)}
+      onChange={e => {
+        const updated = [...editingProject.rabCategories];
+        updated[idx].rab = Number(parseDot(e.target.value)) || 0;
+        setEditingProject({ ...editingProject, rabCategories: updated });
+      }}
+      className="col-span-4 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs font-mono"
+    />
+    <button
+      type="button"
+      onClick={() => {
                         const updated = editingProject.rabCategories.filter((_, i) => i !== idx);
                         setEditingProject({ ...editingProject, rabCategories: updated });
                       }}
