@@ -3148,13 +3148,13 @@ const parseDot = (val) => String(val ?? '').replace(/\D/g, '');
                 </div>
                 <div>
                   <label className="block font-medium text-slate-700 mb-1">Nilai Kontrak (Rp)</label>
-                  <input
+       <input
   required
   type="text"
   inputMode="numeric"
   placeholder="650.000.000"
-  value={formatDot(projectForm.contractValue)}
-  onChange={e => setProjectForm({ ...projectForm, contractValue: parseDot(e.target.value) })}
+  value={formatDot(newProj.contractValue)}
+  onChange={e => setNewProj({ ...newProj, contractValue: parseDot(e.target.value) })}
   className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
 />
                 </div>
@@ -3200,13 +3200,13 @@ const parseDot = (val) => String(val ?? '').replace(/\D/g, '');
   {rabInputMode === 'global' ? (
     <div>
       <label className="block text-xs text-slate-600 mb-1">Total RAB Global (Lump Sum)</label>
-      <input
-            required
+   <input
+  required
   type="text"
   inputMode="numeric"
   placeholder="700.000.000"
-  value={formatDot(projectForm.rabGlobal)}
-  onChange={e => setProjectForm({ ...projectForm, rabGlobal: parseDot(e.target.value) })}
+  value={formatDot(newProj.rabGlobal)}
+  onChange={e => setNewProj({ ...newProj, rabGlobal: parseDot(e.target.value) })}
   className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
 />
     </div>
@@ -3214,45 +3214,45 @@ const parseDot = (val) => String(val ?? '').replace(/\D/g, '');
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
       <div>
         <label className="block text-xs text-slate-600 mb-1">Material Utama</label>
-        <input
+  <input
   type="text"
   inputMode="numeric"
   placeholder="180.000.000"
-  value={formatDot(projectForm.rabMaterial)}
-  onChange={e => setProjectForm({ ...projectForm, rabMaterial: parseDot(e.target.value) })}
+  value={formatDot(newProj.rabMaterial)}
+  onChange={e => setNewProj({ ...newProj, rabMaterial: parseDot(e.target.value) })}
   className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
 />
       </div>
       <div>
         <label className="block text-xs text-slate-600 mb-1">Finishing (HPL/Duco)</label>
-       <input
+   <input
   type="text"
   inputMode="numeric"
   placeholder="110.000.000"
-  value={formatDot(projectForm.rabFinishing)}
-  onChange={e => setProjectForm({ ...projectForm, rabFinishing: parseDot(e.target.value) })}
+  value={formatDot(newProj.rabFinishing)}
+  onChange={e => setNewProj({ ...newProj, rabFinishing: parseDot(e.target.value) })}
   className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
 />
       </div>
       <div>
         <label className="block text-xs text-slate-600 mb-1">Jasa Tukang & Sipil</label>
-       <input
+<input
   type="text"
   inputMode="numeric"
   placeholder="120.000.000"
-  value={formatDot(projectForm.rabLabor)}
-  onChange={e => setProjectForm({ ...projectForm, rabLabor: parseDot(e.target.value) })}
+  value={formatDot(newProj.rabTukang)}
+  onChange={e => setNewProj({ ...newProj, rabTukang: parseDot(e.target.value) })}
   className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
 />
       </div>
       <div>
         <label className="block text-xs text-slate-600 mb-1">MEP & Lighting</label>
-       <input
+ <input
   type="text"
   inputMode="numeric"
   placeholder="55.000.000"
-  value={formatDot(projectForm.rabMep)}
-  onChange={e => setProjectForm({ ...projectForm, rabMep: parseDot(e.target.value) })}
+  value={formatDot(newProj.rabMep)}
+  onChange={e => setNewProj({ ...newProj, rabMep: parseDot(e.target.value) })}
   className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
 />
       </div>
@@ -3287,7 +3287,14 @@ const parseDot = (val) => String(val ?? '').replace(/\D/g, '');
                 </div>
                 <div>
                   <label className="block font-medium text-slate-700 mb-1">Nilai Kontrak (Rp)</label>
-                  <input required type="text" inputMode="numeric" placeholder="650.000.000" value={formatDot(projectForm.contractValue)} onChange={e => setProjectForm({ ...projectForm, contractValue: parseDot(e.target.value) })} className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
+                  <<input
+  required
+  type="text"
+  inputMode="numeric"
+  placeholder="650.000.000"
+  value={formatDot(newProj.contractValue)}
+  onChange={e => setNewProj({ ...newProj, contractValue: parseDot(e.target.value) })}
+  className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
 />
                 </div>
               </div>
