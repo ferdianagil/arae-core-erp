@@ -1464,7 +1464,7 @@ const [users, setUsers] = useState(() => {
       .filter(c => c.category === 'HPP' || c.category === 'Beban Operasional')
       .reduce((s, c) => s + c.balance, 0);
     const bankBalance = coa.find(c => c.code === '1-1002')?.balance || 0;
-    const totalPettyCash = pcWallets.reduce((s, w) => s + w.balance, 0);
+    const total = pcWallets.reduce((s, w) => s + w.balance, 0);
     const vendorPayable = purchaseOrders.reduce((sum, po) => {
       const unpaid = po.installments.filter(t => t.status !== 'Paid').reduce((a, b) => a + b.amount, 0);
       return sum + unpaid;
@@ -1488,7 +1488,7 @@ const [users, setUsers] = useState(() => {
       totalRevenueCOA,
       totalCostCOA,
       bankBalance,
-      totalPettyCash,
+      total,
       vendorPayable,
       employeeReceivable,
       companyDebtRemaining
@@ -1978,7 +1978,7 @@ const [users, setUsers] = useState(() => {
           )}
 
           {activeTab === 'petty_cash' && (
-            <PettyCashModule
+            <Module
               wallets={pcWallets}
               setWallets={setPcWallets}
               transactions={pcTransactions}
@@ -4968,6 +4968,14 @@ function SpkA4PrintModal({ spk, project, onClose }) {
 function PettyCashModule({ wallets, setWallets, transactions, setTransactions, projects, setProjects, canCreate, canApprove, recordJournalEntry, showToast, supabaseRest }) {
   const [selectedWalletId, setSelectedWalletId] = useState('ALL');
   const [showTxModal, setShowTxModal] = useState(false);
+  const [showWalletModal, setShowWalletModal] = useState(false);
+  const [walletForm, setWalletForm] = useState({
+    name: '',
+    projectId: '',
+    holder: '',
+    balance: '',
+    limit: '5000000'
+  });
   const [txForm, setTxForm] = useState({
     walletId: wallets[0]?.id || 'PC-OFFICE',
     type: 'Expense',
@@ -4980,6 +4988,40 @@ const formatDot = (val) => {
     return raw ? Number(raw).toLocaleString('id-ID') : '';
   };
   const parseDot = (val) => String(val ?? '').replace(/\D/g, '');
+   const handleCreateWallet = async (e) => {
+    e.preventDefault();
+    const newWallet = {
+      id: walletForm.projectId ? `PC-${walletForm.projectId}` : `PC-OFFICE-${String(Date.now()).slice(-3)}`,
+      name: walletForm.name,
+      projectId: walletForm.projectId || null,
+      holder: walletForm.holder || 'Finance',
+      balance: Number(parseDot(walletForm.balance)) || 0,
+      limit: Number(parseDot(walletForm.limit)) || 5000000
+    };
+
+    setWallets(prev => [...prev, newWallet]);
+    setTxForm(prev => ({ ...prev, walletId: newWallet.id }));
+
+    if (supabaseRest) {
+      try {
+        await supabaseRest('petty_cash_wallets', 'POST', {
+          id: newWallet.id,
+          name: newWallet.name,
+          project_id: newWallet.projectId,
+          holder: newWallet.holder,
+          balance: newWallet.balance,
+          wallet_limit: newWallet.limit
+        });
+      } catch (err) {
+        console.error('Supabase POST petty_cash_wallets error:', err);
+      }
+    }
+
+    setShowWalletModal(false);
+    setWalletForm({ name: '', projectId: '', holder: '', balance: '', limit: '5000000' });
+    showToast(`Dompet Kas "${newWallet.name}" berhasil ditambahkan!`);
+  };
+
   const filteredTx = selectedWalletId === 'ALL'
     ? transactions
     : transactions.filter(t => t.walletId === selectedWalletId);
@@ -5274,7 +5316,36 @@ const formatDot = (val) => {
           </table>
         </div>
       </div>
-
+      
+        {canCreate && (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowWalletModal(true)}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 font-semibold text-sm shadow-sm"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Tambah Dompet Kas</span>
+            </button>
+            <button
+              onClick={() => {
+                if (wallets.length === 0) {
+                  showToast('Buat Dompet Kas terlebih dahulu!');
+                  setShowWalletModal(true);
+                  return;
+                }
+                setTxForm(prev => ({ ...prev, walletId: prev.walletId && wallets.some(w => w.id === prev.walletId) ? prev.walletId : wallets[0].id }));
+                setShowTxModal(true);
+              }}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold text-sm shadow-sm"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Catat Transaksi / Top-Up Kas</span>
+            </button>
+          </div>
+        )}
+      </div>
+    
       {/* MODAL INPUT PETTY CASH */}
       {showTxModal && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
@@ -5329,6 +5400,84 @@ const formatDot = (val) => {
           </div>
           </div>
       )}
+  {/* MODAL TAMBAH DOMPET KAS BARU */}
+      {showWalletModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
+              <h3 className="font-bold text-lg text-slate-900">Tambah Dompet Petty Cash</h3>
+              <button onClick={() => setShowWalletModal(false)}><X className="w-5 h-5 text-slate-400" /></button>
+            </div>
+            <form onSubmit={handleCreateWallet} className="space-y-4 text-sm">
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Nama Dompet Kas</label>
+                <input
+                  required
+                  type="text"
+                  placeholder="Contoh: Petty Cash Kantor / Kas Lapangan Santika"
+                  value={walletForm.name}
+                  onChange={e => setWalletForm({ ...walletForm, name: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Tipe / Kaitkan ke Proyek (Opsional)</label>
+                <select
+                  value={walletForm.projectId}
+                  onChange={e => setWalletForm({ ...walletForm, projectId: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+                >
+                  <option value="">Kas Kantor (Umum)</option>
+                  {(projects || []).map(p => (
+                    <option key={p.id} value={p.id}>{p.id} - {p.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">PIC / Pemegang Kas</label>
+                <input
+                  required
+                  type="text"
+                  placeholder="Contoh: Admin Keuangan / Tien Gunari"
+                  value={walletForm.holder}
+                  onChange={e => setWalletForm({ ...walletForm, holder: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Saldo Awal (Rp)</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="0"
+                    value={formatDot(walletForm.balance)}
+                    onChange={e => setWalletForm({ ...walletForm, balance: parseDot(e.target.value) })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Plafon / Limit (Rp)</label>
+                  <input
+                    required
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="5.000.000"
+                    value={formatDot(walletForm.limit)}
+                    onChange={e => setWalletForm({ ...walletForm, limit: parseDot(e.target.value) })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setShowWalletModal(false)} className="px-4 py-2 rounded-xl border border-slate-300">Batal</button>
+                <button type="submit" className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold">Simpan Dompet Kas</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
     </div>
   );
 }
