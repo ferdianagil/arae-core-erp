@@ -4965,7 +4965,7 @@ function SpkA4PrintModal({ spk, project, onClose }) {
 // 4. PETTY CASH MODULE (MEMISAHKAN KAS KANTOR & KAS LAPANGAN MULTI-PROYEK)
 // ============================================================================
 
-function PettyCashModule({ wallets, setWallets, transactions, setTransactions, projects, setProjects, canCreate, canApprove, recordJournalEntry, showToast }) {
+function PettyCashModule({ wallets, setWallets, transactions, setTransactions, projects, setProjects, canCreate, canApprove, recordJournalEntry, showToast, supabaseRest }) {
   const [selectedWalletId, setSelectedWalletId] = useState('ALL');
   const [showTxModal, setShowTxModal] = useState(false);
   const [txForm, setTxForm] = useState({
@@ -4975,19 +4975,23 @@ function PettyCashModule({ wallets, setWallets, transactions, setTransactions, p
     amount: '',
     description: ''
   });
-
+const formatDot = (val) => {
+    const raw = String(val ?? '').replace(/\D/g, '');
+    return raw ? Number(raw).toLocaleString('id-ID') : '';
+  };
+  const parseDot = (val) => String(val ?? '').replace(/\D/g, '');
   const filteredTx = selectedWalletId === 'ALL'
     ? transactions
     : transactions.filter(t => t.walletId === selectedWalletId);
 
-  const handleCreateTx = (e) => {
+  const handleCreateTx = async (e) => {
     e.preventDefault();
-    const amt = Number(txForm.amount) || 0;
+    const amt = Number(parseDot(txForm.amount)) || 0;
     if (amt <= 0) return;
 
     const wallet = wallets.find(w => w.id === txForm.walletId);
     const created = {
-      id: `PCT-00${transactions.length + 1}`,
+      id: `PCT-${String(Date.now()).slice(-4)}`,
       walletId: txForm.walletId,
       date: new Date().toISOString().split('T')[0],
       type: txForm.type,
@@ -4999,9 +5003,27 @@ function PettyCashModule({ wallets, setWallets, transactions, setTransactions, p
     };
 
     setTransactions(prev => [created, ...prev]);
+// Simpan transaksi baru ke Supabase (petty_cash_transactions)
+    if (supabaseRest) {
+      try {
+        await supabaseRest('petty_cash_transactions', 'POST', {
+          id: created.id,
+          wallet_id: created.walletId,
+          tx_date: created.date,
+          tx_type: created.type,
+          category: created.category,
+          amount: created.amount,
+          description: created.description,
+          status: created.status,
+          requested_by: created.requestedBy
+        });
+      } catch (err) {
+        console.error('Supabase POST petty_cash_transactions error:', err);
+      }
+    }
 
     if (created.status === 'Approved') {
-      applyPettyCashEffect(created);
+      await applyPettyCashEffect(created);
     } else {
       showToast('Pengajuan Petty Cash dikirim & menunggu persetujuan Finance.');
     }
@@ -5010,26 +5032,52 @@ function PettyCashModule({ wallets, setWallets, transactions, setTransactions, p
     setTxForm({ ...txForm, amount: '', description: '' });
   };
 
-  const applyPettyCashEffect = (tx) => {
+  const handleDeleteTx = async (tx) => {
+    setTransactions(prev => prev.filter(t => t.id !== tx.id));
+    if (supabaseRest) {
+      try {
+        await supabaseRest(`petty_cash_transactions?id=eq.${encodeURIComponent(tx.id)}`, 'DELETE');
+      } catch (err) {
+        console.error('Supabase DELETE petty_cash_transactions error:', err);
+      }
+    }
+    showToast(`Transaksi Petty Cash ${tx.id} dihapus.`);
+  };
+
+  const applyPettyCashEffect = async (tx) => {
     const wallet = wallets.find(w => w.id === tx.walletId);
     if (!wallet) return;
 
+    const delta = tx.type === 'Topup' ? tx.amount : -tx.amount;
+    const newBalance = (Number(wallet.balance) || 0) + delta;
+
     setWallets(prev => prev.map(w => {
       if (w.id !== tx.walletId) return w;
-      const delta = tx.type === 'Topup' ? tx.amount : -tx.amount;
-      return { ...w, balance: w.balance + delta };
+      return { ...w, balance: newBalance };
     }));
+// Update saldo dompet di Supabase (petty_cash_wallets)
+    if (supabaseRest) {
+      try {
+        await supabaseRest(`petty_cash_wallets?id=eq.${encodeURIComponent(wallet.id)}`, 'PATCH', {
+          balance: newBalance
+        });
+      } catch (err) {
+        console.error('Supabase PATCH petty_cash_wallets error:', err);
+      }
+    }
 
     const isSiteWallet = Boolean(wallet.projectId);
     const walletAccountCode = isSiteWallet ? '1-1004' : '1-1003';
     const walletAccountName = isSiteWallet ? 'Petty Cash Lapangan Proyek' : 'Petty Cash Kantor';
 
-    if (tx.type === 'Expense') {
+   if (tx.type === 'Expense') {
       if (wallet.projectId) {
         setProjects(prev => prev.map(p => {
           if (p.id !== wallet.projectId) return p;
-          const updatedCats = p.rabCategories.map((c, idx) =>
-            idx === 4 ? { ...c, actual: c.actual + tx.amount } : c
+          const cats = p.rabCategories || p.rab_categories || [];
+          const targetIdx = cats.length > 4 ? 4 : 0; // aman untuk mode Global (1 baris) maupun Detail
+          const updatedCats = cats.map((c, idx) =>
+            idx === targetIdx ? { ...c, actual: (Number(c.actual) || 0) + tx.amount } : c
           );
           return { ...p, rabCategories: updatedCats };
         }));
@@ -5066,10 +5114,21 @@ function PettyCashModule({ wallets, setWallets, transactions, setTransactions, p
     showToast(`Transaksi Petty Cash ${tx.id} disetujui & masuk Jurnal Umum.`);
   };
 
-  const handleApproveTx = (tx) => {
+ const handleApproveTx = async (tx) => {
     if (!canApprove || tx.status === 'Approved') return;
     setTransactions(prev => prev.map(t => t.id === tx.id ? { ...t, status: 'Approved' } : t));
-    applyPettyCashEffect({ ...tx, status: 'Approved' });
+
+    if (supabaseRest) {
+      try {
+        await supabaseRest(`petty_cash_transactions?id=eq.${encodeURIComponent(tx.id)}`, 'PATCH', {
+          status: 'Approved'
+        });
+      } catch (err) {
+        console.error('Supabase PATCH approve petty_cash_transactions error:', err);
+      }
+    }
+
+    await applyPettyCashEffect({ ...tx, status: 'Approved' });
   };
 
   return (
@@ -5187,18 +5246,28 @@ function PettyCashModule({ wallets, setWallets, transactions, setTransactions, p
                       </span>
                     </td>
                     <td className="px-4 py-3 text-right">
-                      {tx.status === 'Pending' && canApprove ? (
-                        <button
-                          onClick={() => handleApproveTx(tx)}
-                          className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
-                        >
-                          Approve & Jurnal
-                        </button>
-                      ) : (
-                        <span className="text-xs text-slate-400">Terjurnal</span>
-                      )}
-                    </td>
-                  </tr>
+                <div className="flex items-center justify-end gap-2">
+                  {tx.status === 'Pending' && canApprove ? (
+                    <button
+                      onClick={() => handleApproveTx(tx)}
+                      className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+                    >
+                      Approve & Jurnal
+                    </button>
+                  ) : (
+                    <span className="text-xs text-slate-400">Terjurnal</span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteTx(tx)}
+                    className="p-1 text-rose-500 hover:text-rose-700"
+                    title="Hapus Transaksi"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </td>
+            </tr>
                 );
               })}
             </tbody>
@@ -5232,8 +5301,17 @@ function PettyCashModule({ wallets, setWallets, transactions, setTransactions, p
                   </select>
                 </div>
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">Nominal (Rp)</label>
-                  <input required type="number" placeholder="450000" value={txForm.amount} onChange={e => setTxForm({ ...txForm, amount: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                    <label className="block font-medium text-slate-700 mb-1">Nominal (Rp)</label>
+                    <input
+                      required
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="450.000"
+                      value={formatDot(txForm.amount)}
+                      onChange={e => setTxForm({ ...txForm, amount: parseDot(e.target.value) })}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
+                    />
+                  </div>
                 </div>
               </div>
               <div>
