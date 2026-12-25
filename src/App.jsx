@@ -3286,17 +3286,22 @@ const parseDot = (val) => String(val ?? '').replace(/\D/g, '');
                   <input required type="text" value={editingProject.client} onChange={e => setEditingProject({ ...editingProject, client: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
                 </div>
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">Nilai Kontrak (Rp)</label>
-                  <input
-  required
-  type="text"
-  inputMode="numeric"
-  placeholder="650.000.000"
-  value={formatDot(newProj.contractValue)}
-  onChange={e => setNewProj({ ...newProj, contractValue: parseDot(e.target.value) })}
-  className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
-/>
-                </div>
+  <label className="block font-medium text-slate-700 mb-1">Nilai Kontrak (Rp)</label>
+  <input
+    required
+    type="text"
+    inputMode="numeric"
+    placeholder="650.000.000"
+    value={formatDot(editingProject.contractValue ?? editingProject.contract_value)}
+    onChange={e =>
+      setEditingProject({
+        ...editingProject,
+        contractValue: Number(parseDot(e.target.value)) || 0,
+      })
+    }
+    className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
+  />
+</div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
