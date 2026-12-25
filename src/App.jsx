@@ -5313,7 +5313,6 @@ const formatDot = (val) => {
                     />
                   </div>
                 </div>
-              </div>
               <div>
                 <label className="block font-medium text-slate-700 mb-1">Kategori Biaya</label>
                 <input required type="text" value={txForm.category} onChange={e => setTxForm({ ...txForm, category: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
