@@ -1935,7 +1935,7 @@ const [users, setUsers] = useState(() => {
           )}
 
           {activeTab === 'projects' && (
-            <ProjectsModule
+            <
               projects={projects}
               setProjects={setProjects}
               clients={clients}
@@ -2799,7 +2799,11 @@ function ProjectsModule({ projects, setProjects, clients, users = [], canCreate,
   const [showNewModal, setShowNewModal] = useState(false);
   const [editingProject, setEditingProject] = useState(null);
   const [deleteConfirmProjectId, setDeleteConfirmProjectId] = useState(null);
-
+  const formatDot = (val) => {
+  const raw = String(val ?? '').replace(/\D/g, '');
+  return raw ? Number(raw).toLocaleString('id-ID') : '';
+};
+const parseDot = (val) => String(val ?? '').replace(/\D/g, '');
   const [rabInputMode, setRabInputMode] = useState('detail'); // 'global' | 'detail'
   const [newProj, setNewProj] = useState({
     name: '', clientId: clients[0]?.id || '', client: clients[0]?.name || '', clientAddress: clients[0]?.address || '', contractValue: '',
@@ -3144,7 +3148,15 @@ function ProjectsModule({ projects, setProjects, clients, users = [], canCreate,
                 </div>
                 <div>
                   <label className="block font-medium text-slate-700 mb-1">Nilai Kontrak (Rp)</label>
-                  <input required type="number" placeholder="650000000" value={newProj.contractValue} onChange={e => setNewProj({ ...newProj, contractValue: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                  <input
+  required
+  type="text"
+  inputMode="numeric"
+  placeholder="650.000.000"
+  value={formatDot(projectForm.contractValue)}
+  onChange={e => setProjectForm({ ...projectForm, contractValue: parseDot(e.target.value) })}
+  className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
+/>
                 </div>
               </div>
               <div>
@@ -3189,30 +3201,60 @@ function ProjectsModule({ projects, setProjects, clients, users = [], canCreate,
     <div>
       <label className="block text-xs text-slate-600 mb-1">Total RAB Global (Lump Sum)</label>
       <input
-        type="number"
-        placeholder="Contoh: 250000000"
-        value={newProj.rabGlobal}
-        onChange={e => setNewProj({ ...newProj, rabGlobal: e.target.value })}
-        className="w-full px-3 py-2 border border-slate-300 rounded-xl"
-      />
+            required
+  type="text"
+  inputMode="numeric"
+  placeholder="700.000.000"
+  value={formatDot(projectForm.rabGlobal)}
+  onChange={e => setProjectForm({ ...projectForm, rabGlobal: parseDot(e.target.value) })}
+  className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
+/>
     </div>
   ) : (
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
       <div>
         <label className="block text-xs text-slate-600 mb-1">Material Utama</label>
-        <input type="number" placeholder="180000000" value={newProj.rabMaterial} onChange={e => setNewProj({ ...newProj, rabMaterial: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+        <input
+  type="text"
+  inputMode="numeric"
+  placeholder="180.000.000"
+  value={formatDot(projectForm.rabMaterial)}
+  onChange={e => setProjectForm({ ...projectForm, rabMaterial: parseDot(e.target.value) })}
+  className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
+/>
       </div>
       <div>
         <label className="block text-xs text-slate-600 mb-1">Finishing (HPL/Duco)</label>
-        <input type="number" placeholder="110000000" value={newProj.rabFinishing} onChange={e => setNewProj({ ...newProj, rabFinishing: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+       <input
+  type="text"
+  inputMode="numeric"
+  placeholder="110.000.000"
+  value={formatDot(projectForm.rabFinishing)}
+  onChange={e => setProjectForm({ ...projectForm, rabFinishing: parseDot(e.target.value) })}
+  className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
+/>
       </div>
       <div>
         <label className="block text-xs text-slate-600 mb-1">Jasa Tukang & Sipil</label>
-        <input type="number" placeholder="120000000" value={newProj.rabTukang} onChange={e => setNewProj({ ...newProj, rabTukang: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+       <input
+  type="text"
+  inputMode="numeric"
+  placeholder="120.000.000"
+  value={formatDot(projectForm.rabLabor)}
+  onChange={e => setProjectForm({ ...projectForm, rabLabor: parseDot(e.target.value) })}
+  className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
+/>
       </div>
       <div>
         <label className="block text-xs text-slate-600 mb-1">MEP & Lighting</label>
-        <input type="number" placeholder="55000000" value={newProj.rabMep} onChange={e => setNewProj({ ...newProj, rabMep: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+       <input
+  type="text"
+  inputMode="numeric"
+  placeholder="55.000.000"
+  value={formatDot(projectForm.rabMep)}
+  onChange={e => setProjectForm({ ...projectForm, rabMep: parseDot(e.target.value) })}
+  className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
+/>
       </div>
     </div>
   )}
@@ -3245,7 +3287,8 @@ function ProjectsModule({ projects, setProjects, clients, users = [], canCreate,
                 </div>
                 <div>
                   <label className="block font-medium text-slate-700 mb-1">Nilai Kontrak (Rp)</label>
-                  <input required type="number" value={editingProject.contractValue} onChange={e => setEditingProject({ ...editingProject, contractValue: Number(e.target.value) })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                  <input required type="text" inputMode="numeric" placeholder="650.000.000" value={formatDot(projectForm.contractValue)} onChange={e => setProjectForm({ ...projectForm, contractValue: parseDot(e.target.value) })} className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
+/>
                 </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
