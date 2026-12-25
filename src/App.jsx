@@ -1935,7 +1935,7 @@ const [users, setUsers] = useState(() => {
           )}
 
           {activeTab === 'projects' && (
-            <
+            <ProjectsModule
               projects={projects}
               setProjects={setProjects}
               clients={clients}
