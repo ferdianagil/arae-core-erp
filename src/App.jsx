@@ -90,7 +90,134 @@ const MODULES_LIST = [
   { id: 'rbac', label: 'Manajemen Role & Hak Akses' },
 ];
 
-const INITIAL_ROLES = [];
+const INITIAL_ROLES = [
+  {
+    id: 'direksi',
+    name: 'Direksi',
+    description: 'Akses penuh seluruh modul, persetujuan strategis, SPK, pendanaan, dan laporan keuangan.',
+    permissions: Object.fromEntries(MODULES_LIST.map(m => [m.id, { view: true, create: true, edit: true, delete: true, approve: true }]))
+  },
+  {
+    id: 'finance',
+    name: 'Finance',
+    description: 'Pengelolaan jurnal, rekonsiliasi bank, invoice, pembayaran PO/SPK, pinjaman perusahaan, SPT, dan approval petty cash.',
+    permissions: {
+      dashboard: { view: true, create: false, edit: false, delete: false, approve: false },
+      clients: { view: true, create: true, edit: true, delete: false, approve: false },
+      projects: { view: true, create: false, edit: true, delete: false, approve: true },
+      invoices: { view: true, create: true, edit: true, delete: false, approve: true },
+      spk: { view: true, create: false, edit: true, delete: false, approve: true },
+      po: { view: true, create: false, edit: true, delete: false, approve: true },
+      petty_cash: { view: true, create: true, edit: true, delete: false, approve: true },
+      inventory: { view: true, create: false, edit: false, delete: false, approve: false },
+      company_loans: { view: true, create: true, edit: true, delete: false, approve: true },
+      hr_loans: { view: true, create: true, edit: true, delete: false, approve: true },
+      accounting: { view: true, create: true, edit: true, delete: true, approve: true },
+      reports: { view: true, create: true, edit: false, delete: false, approve: true },
+      rbac: { view: false, create: false, edit: false, delete: false, approve: false },
+    }
+  },
+  {
+    id: 'sales',
+    name: 'Sales',
+    description: 'Pengelolaan database klien, pembuatan proyek baru, RAB penawaran klien, dan monitoring penagihan termin.',
+    permissions: {
+      dashboard: { view: true, create: false, edit: false, delete: false, approve: false },
+      clients: { view: true, create: true, edit: true, delete: false, approve: false },
+      projects: { view: true, create: true, edit: true, delete: false, approve: false },
+      invoices: { view: true, create: true, edit: false, delete: false, approve: false },
+      spk: { view: false, create: false, edit: false, delete: false, approve: false },
+      po: { view: false, create: false, edit: false, delete: false, approve: false },
+      petty_cash: { view: false, create: false, edit: false, delete: false, approve: false },
+      inventory: { view: true, create: false, edit: false, delete: false, approve: false },
+      company_loans: { view: false, create: false, edit: false, delete: false, approve: false },
+      hr_loans: { view: false, create: false, edit: false, delete: false, approve: false },
+      accounting: { view: false, create: false, edit: false, delete: false, approve: false },
+      reports: { view: false, create: false, edit: false, delete: false, approve: false },
+      rbac: { view: false, create: false, edit: false, delete: false, approve: false },
+    }
+  },
+  {
+    id: 'purchasing',
+    name: 'Purchasing',
+    description: 'Pembuatan PO & SPK ke supplier/subkontraktor, negosiasi termin vendor, dan monitoring pengiriman.',
+    permissions: {
+      dashboard: { view: true, create: false, edit: false, delete: false, approve: false },
+      clients: { view: true, create: false, edit: false, delete: false, approve: false },
+      projects: { view: true, create: false, edit: false, delete: false, approve: false },
+      invoices: { view: false, create: false, edit: false, delete: false, approve: false },
+      spk: { view: true, create: true, edit: true, delete: false, approve: false },
+      po: { view: true, create: true, edit: true, delete: false, approve: false },
+      petty_cash: { view: true, create: true, edit: false, delete: false, approve: false },
+      inventory: { view: true, create: true, edit: true, delete: false, approve: false },
+      company_loans: { view: false, create: false, edit: false, delete: false, approve: false },
+      hr_loans: { view: false, create: false, edit: false, delete: false, approve: false },
+      accounting: { view: false, create: false, edit: false, delete: false, approve: false },
+      reports: { view: false, create: false, edit: false, delete: false, approve: false },
+      rbac: { view: false, create: false, edit: false, delete: false, approve: false },
+    }
+  },
+  {
+    id: 'gudang',
+    name: 'Gudang',
+    description: 'Penerimaan barang PO, pengeluaran material ke proyek, dan stok opname.',
+    permissions: {
+      dashboard: { view: true, create: false, edit: false, delete: false, approve: false },
+      clients: { view: false, create: false, edit: false, delete: false, approve: false },
+      projects: { view: true, create: false, edit: false, delete: false, approve: false },
+      invoices: { view: false, create: false, edit: false, delete: false, approve: false },
+      spk: { view: false, create: false, edit: false, delete: false, approve: false },
+      po: { view: true, create: false, edit: true, delete: false, approve: false },
+      petty_cash: { view: false, create: false, edit: false, delete: false, approve: false },
+      inventory: { view: true, create: true, edit: true, delete: false, approve: true },
+      company_loans: { view: false, create: false, edit: false, delete: false, approve: false },
+      hr_loans: { view: false, create: false, edit: false, delete: false, approve: false },
+      accounting: { view: false, create: false, edit: false, delete: false, approve: false },
+      reports: { view: false, create: false, edit: false, delete: false, approve: false },
+      rbac: { view: false, create: false, edit: false, delete: false, approve: false },
+    }
+  },
+  {
+    id: 'hr',
+    name: 'HR',
+    description: 'Pengelolaan kasbon karyawan, skema cicilan potong gaji, dan administrasi SDM.',
+    permissions: {
+      dashboard: { view: true, create: false, edit: false, delete: false, approve: false },
+      clients: { view: false, create: false, edit: false, delete: false, approve: false },
+      projects: { view: false, create: false, edit: false, delete: false, approve: false },
+      invoices: { view: false, create: false, edit: false, delete: false, approve: false },
+      spk: { view: false, create: false, edit: false, delete: false, approve: false },
+      po: { view: false, create: false, edit: false, delete: false, approve: false },
+      petty_cash: { view: true, create: true, edit: false, delete: false, approve: false },
+      inventory: { view: false, create: false, edit: false, delete: false, approve: false },
+      company_loans: { view: false, create: false, edit: false, delete: false, approve: false },
+      hr_loans: { view: true, create: true, edit: true, delete: false, approve: true },
+      accounting: { view: false, create: false, edit: false, delete: false, approve: false },
+      reports: { view: false, create: false, edit: false, delete: false, approve: false },
+      rbac: { view: false, create: false, edit: false, delete: false, approve: false },
+    }
+  },
+  {
+    id: 'admin_lapangan',
+    name: 'Admin Lapangan',
+    description: 'Input pengeluaran petty cash proyek lapangan, permintaan material gudang, SPK lapangan, dan progres kerja.',
+    permissions: {
+      dashboard: { view: true, create: false, edit: false, delete: false, approve: false },
+      clients: { view: true, create: false, edit: false, delete: false, approve: false },
+      projects: { view: true, create: false, edit: true, delete: false, approve: false },
+      invoices: { view: false, create: false, edit: false, delete: false, approve: false },
+      spk: { view: true, create: false, edit: false, delete: false, approve: false },
+      po: { view: true, create: false, edit: false, delete: false, approve: false },
+      petty_cash: { view: true, create: true, edit: true, delete: false, approve: false },
+      inventory: { view: true, create: true, edit: false, delete: false, approve: false },
+      company_loans: { view: false, create: false, edit: false, delete: false, approve: false },
+      hr_loans: { view: false, create: false, edit: false, delete: false, approve: false },
+      accounting: { view: false, create: false, edit: false, delete: false, approve: false },
+      reports: { view: false, create: false, edit: false, delete: false, approve: false },
+      rbac: { view: false, create: false, edit: false, delete: false, approve: false },
+    }
+  }
+];
 
 const INITIAL_COA = [];
 
