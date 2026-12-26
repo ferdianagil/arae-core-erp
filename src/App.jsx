@@ -1519,35 +1519,34 @@ const [users, setUsers] = useState(() => {
   // Helper to append automated Journal Entry + Update COA Balances
   // 1. Inside recordJournalEntry in App (so every payment/PO/invoice saves to Supabase):
 const recordJournalEntry = async ({ date, ref, description, source, lines }) => {
-  const newEntry = {
-    id: `JRN-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-    date: date || new Date().toISOString().split('T')[0],
-    ref: ref || '-',
-    description: description || '',
-    source: source || 'Manual',
-    lines: Array.isArray(lines) ? lines : []
-  };
+    const newEntry = {
+      id: `JRN-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      date: date || new Date().toISOString().split('T')[0],
+      ref: ref || '-',
+      description: description || '',
+      source: source || 'System',
+      lines: Array.isArray(lines) ? lines : []
+    };
 
-  setJournalEntries(prev => [newEntry, ...prev]);
+    setJournalEntries(prev => [newEntry, ...prev]);
 
-  if (typeof supabaseRest === 'function') {
-    try {
-      await supabaseRest('journal_entries', 'POST', {
-        id: newEntry.id,
-        entry_date: newEntry.date,
-        ref_code: newEntry.ref,
-        description: newEntry.description,
-        source_module: newEntry.source,
-        lines: newEntry.lines
-      });
-    } catch (err) {
-      console.error('Supabase POST journal_entries error:', err);
+    if (typeof supabaseRest === 'function') {
+      try {
+        await supabaseRest('journal_entries', 'POST', {
+          id: newEntry.id,
+          entry_date: newEntry.date,
+          ref_code: newEntry.ref,
+          description: newEntry.description,
+          source_module: newEntry.source,
+          lines: newEntry.lines
+        });
+      } catch (err) {
+        console.error('Supabase POST journal_entries error:', err);
+      }
     }
-  }
-
 
     setCoa(prevCoa => prevCoa.map(acc => {
-      const matchingLines = lines.filter(l => l.accountCode === acc.code);
+      const matchingLines = newEntry.lines.filter(l => l.accountCode === acc.code);
       if (matchingLines.length === 0) return acc;
       let delta = 0;
       matchingLines.forEach(l => {
@@ -1557,7 +1556,7 @@ const recordJournalEntry = async ({ date, ref, description, source, lines }) => 
           delta += (Number(l.credit) || 0) - (Number(l.debit) || 0);
         }
       });
-      return { ...acc, balance: acc.balance + delta };
+      return { ...acc, balance: (Number(acc.balance) || 0) + delta };
     }));
   };
 
@@ -3686,7 +3685,7 @@ function InvoicesModule({ invoices, setInvoices, projects, canCreate, canApprove
     recordJournalEntry({
       date: today,
       ref: inv.id,
-      description: `Pelunasan Tagihan ${inv.id} (${inv.terminName})`,
+      description: `Pelunasan Tagihan ${inv.id} (${inv.terminName || inv.termin_name || ''})`,
       source: 'Invoice Module',
       lines: [
         { accountCode: '1-1002', accountName: 'Bank BCA Operasional (604-088-9921)', debit: remaining, credit: 0 },
