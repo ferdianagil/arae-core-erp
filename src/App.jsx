@@ -1519,7 +1519,7 @@ const [users, setUsers] = useState(() => {
     };
 
     loadPettyCash();
-  }, []);
+  }, [authSession?.access_token])
 
  
   
