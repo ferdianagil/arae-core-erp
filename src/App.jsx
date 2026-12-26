@@ -2056,20 +2056,20 @@ const [users, setUsers] = useState(() => {
           )}
 
        {activeTab === 'po' && (
-          <
-            purchaseOrders={purchaseOrders}
-            setPurchaseOrders={setPurchaseOrders}
-            projects={projects}
-            setProjects={setProjects}
-            inventory={inventory}
-            setInventory={setInventory}
-            canCreate={can('po', 'create')}
-            canApprove={can('po', 'approve')}
-            recordJournalEntry={recordJournalEntry}
-            showToast={showToast}
-            supabaseRest={supabaseRest}
-          />
-        )}
+  <PurchaseOrderModule
+    purchaseOrders={purchaseOrders}
+    setPurchaseOrders={setPurchaseOrders}
+    projects={projects}
+    setProjects={setProjects}
+    inventory={inventory}
+    setInventory={setInventory}
+    canCreate={can('po', 'create')}
+    canApprove={can('po', 'approve')}
+    recordJournalEntry={recordJournalEntry}
+    showToast={showToast}
+    supabaseRest={supabaseRest}
+  />
+)}
 
           {activeTab === 'inventory' && (
             <InventoryModule
