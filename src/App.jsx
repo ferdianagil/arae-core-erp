@@ -1316,14 +1316,7 @@ const [users, setUsers] = useState(() => {
       .catch((err) => {
         console.error('Supabase GET journal_entries error:', err);
       });
-                });
-                return { ...acc, balance: delta };
-              })
-            );
-          }
-        }
-      })
-      .catch(() => {});
+               
 
     supabaseRest('spk_vendors', 'GET', null, '?select=*&order=created_at.desc')
       .then((data) => {
