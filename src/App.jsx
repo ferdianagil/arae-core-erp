@@ -952,7 +952,15 @@ useEffect(() => {
     const totalCostCOA = coa
       .filter(c => c.category === 'HPP' || c.category === 'Beban Operasional')
       .reduce((s, c) => s + c.balance, 0);
-    const bankBalance = coa.find(c => c.code === '1-1002')?.balance || 0;
+    const bankBalanceFromJournals = journals.reduce((sum, j) => {
+      const lines = Array.isArray(j.lines) ? j.lines : [];
+      return sum + lines.reduce((lSum, l) => {
+        if ((l.accountCode || l.account_code) !== '1-1002') return lSum;
+        return lSum + (Number(l.debit) || 0) - (Number(l.credit) || 0);
+      }, 0);
+    }, 0);
+    const bankBalance = bankBalanceFromJournals || (coa.find(c => c.code === '1-1002')?.balance || 0);
+    const total = pcWallets.reduce((s, w) => s + Number(w.balance || w.current_balance || 0), 0);
     const total = pcWallets.reduce((s, w) => s + (Number(w.balance ?? w.current_balance ?? 0) || 0), 0);
     const vendorPayable = purchaseOrders.reduce((sum, po) => {
       const unpaid = po.installments.filter(t => t.status !== 'Paid').reduce((a, b) => a + b.amount, 0);
@@ -969,7 +977,7 @@ useEffect(() => {
       return sum + Math.max(0, l.principalAmount - l.paidPrincipal);
     }, 0);
 
-   return {
+    return {
       totalContract,
       totalInvoiced,
       totalCollected,
@@ -983,7 +991,7 @@ useEffect(() => {
       employeeReceivable,
       companyDebtRemaining
     };
-  }, [projects, invoices, coa, pcWallets, purchaseOrders, spks, employeeLoans, companyLoans]);
+  }, [projects, invoices, coa, journals, pcWallets, purchaseOrders, spks, employeeLoans, companyLoans]);
 
   // Menu Items filtered by active role permissions
   const navItems = [
