@@ -5658,13 +5658,21 @@ function PurchaseOrderModule({
       installments: []
     });
   };
-  const handleDeletePo = async (po) => {
-    if (!window.confirm(`Hapus Purchase Order ${po.id} (${po.vendor})?`)) return;
-    setPos(prev => prev.filter(p => p.id !== po.id));
+ const handleDeletePo = async (po) => {
+    const poObj = typeof po === 'string'
+      ? (purchaseOrders.find(p => p.id === po) || { id: po, vendor: '' })
+      : po;
+    if (!poObj?.id) return;
+    if (!window.confirm(`Hapus Purchase Order ${poObj.id}${poObj.vendor ? ` (${poObj.vendor})` : ''}?`)) return;
+    setPurchaseOrders(prev => prev.filter(p => p.id !== poObj.id));
     if (typeof supabaseRest === 'function') {
-      await supabaseRest('purchase_orders', 'DELETE', null, `?id=eq.${encodeURIComponent(po.id)}`);
+      try {
+        await supabaseRest('purchase_orders', 'DELETE', null, `?id=eq.${encodeURIComponent(poObj.id)}`);
+      } catch (err) {
+        console.error('Supabase DELETE PO error:', err);
+      }
     }
-    showToast(`PO ${po.id} berhasil dihapus.`);
+    showToast(`PO ${poObj.id} berhasil dihapus.`);
   };
 
   const handlePrintPo = (po) => {
@@ -6161,16 +6169,9 @@ const openEditPo = (po) => {
                   >
                     Edit PO
                   </button>
-                  <button
+                    <button
                     type="button"
-                    onClick={() => openEditPo(po)}
-                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                  >
-                    Edit PO
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeletePo(po.id)}
+                    onClick={() => handleDeletePo(po)}
                     className="px-2.5 py-1.5 rounded-lg border border-rose-200 text-xs font-medium text-rose-600 hover:bg-rose-50"
                   >
                     Hapus
