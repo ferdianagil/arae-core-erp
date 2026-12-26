@@ -1254,9 +1254,39 @@ const [users, setUsers] = useState(() => {
       });
 
     supabaseRest('invoices', 'GET', null, '?select=*&order=created_at.desc')
-      .then((data) => {
-        if (Array.isArray(data) && typeof setInvoices === 'function') setInvoices(data);
-      });
+        .then((data) => {
+          if (Array.isArray(data) && typeof setInvoices === 'function') {
+            setInvoices(data.map((inv) => ({
+              ...inv,
+              projectId: inv.projectId || inv.project_id || '',
+              terminName: inv.terminName || inv.termin_name || '',
+              terminPercentage: inv.terminPercentage ?? inv.termin_percentage ?? 0,
+              issueDate: inv.issueDate || inv.issue_date || '',
+              dueDate: inv.dueDate || inv.due_date || '',
+              amount: Number(inv.amount) || 0,
+              paidAmount: Number(inv.paidAmount ?? inv.paid_amount ?? 0),
+              paidDate: inv.paidDate || inv.paid_date || null,
+              paymentMethod: inv.paymentMethod || inv.payment_method || '-',
+              status: inv.status || 'Unpaid',
+              notes: inv.notes || ''
+            })));
+          }
+        });
+
+      supabaseRest('journal_entries', 'GET', null, '?select=*&order=entry_date.desc')
+        .then((data) => {
+          if (Array.isArray(data) && typeof setJournalEntries === 'function') {
+            setJournalEntries(data.map((j) => ({
+              ...j,
+              id: j.id,
+              date: j.date || j.entry_date || '',
+              ref: j.ref || j.ref_code || '',
+              description: j.description || '',
+              source: j.source || j.source_module || '',
+              lines: Array.isArray(j.lines) ? j.lines : []
+            })));
+          }
+        });
 
     supabaseRest('spk_vendors', 'GET', null, '?select=*&order=created_at.desc')
       .then((data) => {
@@ -1487,16 +1517,34 @@ const [users, setUsers] = useState(() => {
   }, [currentRoleId, roles]);
 
   // Helper to append automated Journal Entry + Update COA Balances
-  const recordJournalEntry = ({ date, ref, description, source, lines }) => {
-    const newEntry = {
-      id: `JRN-2026-${Math.floor(1300 + Math.random() * 899)}`,
-      date: date || new Date().toISOString().split('T')[0],
-      ref,
-      description,
-      source,
-      lines
-    };
-    setJournals(prev => [newEntry, ...prev]);
+  // 1. Inside recordJournalEntry in App (so every payment/PO/invoice saves to Supabase):
+const recordJournalEntry = async ({ date, ref, description, source, lines }) => {
+  const newEntry = {
+    id: `JRN-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+    date: date || new Date().toISOString().split('T')[0],
+    ref: ref || '-',
+    description: description || '',
+    source: source || 'Manual',
+    lines: Array.isArray(lines) ? lines : []
+  };
+
+  setJournalEntries(prev => [newEntry, ...prev]);
+
+  if (typeof supabaseRest === 'function') {
+    try {
+      await supabaseRest('journal_entries', 'POST', {
+        id: newEntry.id,
+        entry_date: newEntry.date,
+        ref_code: newEntry.ref,
+        description: newEntry.description,
+        source_module: newEntry.source,
+        lines: newEntry.lines
+      });
+    } catch (err) {
+      console.error('Supabase POST journal_entries error:', err);
+    }
+  }
+
 
     setCoa(prevCoa => prevCoa.map(acc => {
       const matchingLines = lines.filter(l => l.accountCode === acc.code);
