@@ -679,7 +679,7 @@ const [users, setUsers] = useState(() => {
           }
         }
       });
-    supabaseRest('chart_of_accounts', 'GET', null, '?select=*&order=code.asc')
+ supabaseRest('chart_of_accounts', 'GET', null, '?select=*&order=code.asc')
   .then((data) => {
     if (Array.isArray(data) && typeof setCoa === 'function') {
       setCoa((prev) => {
@@ -689,10 +689,11 @@ const [users, setUsers] = useState(() => {
           subCategory: a.sub_category || a.subCategory || '',
           normalBalance: a.normal_balance || a.normalBalance || 'Debit',
           balance: prevMap.get(a.code) ? prevMap.get(a.code) : Number(a.balance || 0),
-        }));
-      });
+    }));
+  });
     }
-  });baseConfig?.url, supabaseConfig?.anonKey, authSession?.access_token]);
+  });
+  }, [supabaseConfig?.url, supabaseConfig?.anonKey, authSession?.access_token]);
   // Helper to push client list changes to Supabase Cloud
   const syncClientToSupabase = async (clientObj, isDelete = false) => {
     const sbUrl = supabaseConfig?.url || '';
