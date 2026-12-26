@@ -1434,15 +1434,7 @@ const [users, setUsers] = useState(() => {
             }))
           );
         }
-      } catch (err) {
-        console.error('Failed to load Petty Cash from Supabase:', err);
-      }
-    };
-
-    loadPettyCash();
-  }, []);
-
-   // 3. Load Inventory Items from Supabase
+          // 3. Load Inventory Items from Supabase
       const invRes = await supabaseRest('inventory_items?select=*');
       if (Array.isArray(invRes)) {
         setInventory(
@@ -1458,6 +1450,15 @@ const [users, setUsers] = useState(() => {
           }))
         );
       }
+      } catch (err) {
+        console.error('Failed to load Petty Cash from Supabase:', err);
+      }
+    };
+
+    loadPettyCash();
+  }, []);
+
+ 
   
   // Print Modal State for A4 Invoice, Kwitansi & SPK Vendor
   const [printPreviewData, setPrintPreviewData] = useState(null); // { type: 'invoice' | 'kwitansi' | 'spk', invoice?, spk? }
