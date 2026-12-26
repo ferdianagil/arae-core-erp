@@ -3676,11 +3676,6 @@ function InvoicesModule({ invoices, setInvoices, projects, canCreate, canApprove
       await supabaseRest('invoices', 'POST', toDbInvoice(created));
     }
 
-       setInvoices(prev => [created, ...prev]);
-    if (typeof supabaseRest === 'function') {
-      await supabaseRest('invoices', 'POST', toDbInvoice(created));
-    }
-
     recordJournalEntry({
       date: created.issueDate || new Date().toISOString().slice(0, 10),
       ref: created.id,
@@ -3691,10 +3686,6 @@ function InvoicesModule({ invoices, setInvoices, projects, canCreate, canApprove
         { accountCode: '4-1001', accountName: 'Pendapatan Proyek Interior', debit: 0, credit: created.amount }
       ]
     });
-
-    setShowCreateModal(false);
-    showToast(`Invoice termin ${created.id} berhasil diterbitkan & dijurnal.`);
-  };
 
     setShowCreateModal(false);
     showToast(`Invoice termin ${created.id} berhasil diterbitkan & dijurnal.`);
