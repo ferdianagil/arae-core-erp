@@ -5119,6 +5119,29 @@ const formatDot = (val) => {
     setTxForm({ ...txForm, amount: '', description: '' });
   };
 
+const handleDeleteWallet = async (e, wallet) => {
+    e.stopPropagation(); // supaya tidak ikut men-select card saat klik hapus
+    const hasTx = transactions.some(t => t.walletId === wallet.id);
+    if (hasTx) {
+      showToast(`Tidak bisa hapus "${wallet.name}" karena masih ada riwayat transaksi. Hapus transaksinya dulu.`);
+      return;
+    }
+
+    setWallets(prev => prev.filter(w => w.id !== wallet.id));
+    if (selectedWalletId === wallet.id) {
+      setSelectedWalletId('ALL');
+    }
+
+    if (supabaseRest) {
+      try {
+        await supabaseRest(`petty_cash_wallets?id=eq.${encodeURIComponent(wallet.id)}`, 'DELETE');
+      } catch (err) {
+        console.error('Supabase DELETE petty_cash_wallets error:', err);
+      }
+    }
+    showToast(`Dompet Kas "${wallet.name}" berhasil dihapus.`);
+  };
+  
   const handleDeleteTx = async (tx) => {
     setTransactions(prev => prev.filter(t => t.id !== tx.id));
     if (supabaseRest) {
@@ -5280,11 +5303,24 @@ const formatDot = (val) => {
                 }`}>
                   {isOffice ? 'Kas Kantor' : `Kas Proyek (${w.projectId})`}
                 </span>
-                <span className={selectedWalletId === w.id ? 'text-slate-400' : 'text-slate-500'}>
-                  Plafon: {formatIDR(w.limit)}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className={selectedWalletId === w.id ? 'text-slate-400' : 'text-slate-500'}>
+                    Plafon: {formatIDR(w.limit)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={(e) => handleDeleteWallet(e, w)}
+                    className={`p-1 rounded-lg transition-colors ${
+                      selectedWalletId === w.id
+                        ? 'text-rose-300 hover:bg-rose-500/20 hover:text-rose-200'
+                        : 'text-rose-500 hover:bg-rose-50 hover:text-rose-700'
+                    }`}
+                    title={`Hapus Dompet ${w.name}`}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
-
               <div className="font-bold text-sm mb-1">{w.name}</div>
               <div className={`text-xs mb-3 ${selectedWalletId === w.id ? 'text-slate-300' : 'text-slate-500'}`}>
                 PIC: {w.holder}
