@@ -3992,7 +3992,6 @@ function InvoicesModule({ invoices, setInvoices, projects, canCreate, canApprove
       )}
     </div>
   );
-}
 
 // ============================================================================
 // A4 PRINTABLE INVOICE (WITH CONTRACT SUMMARY & PAYMENT HISTORY) & KWITANSI
