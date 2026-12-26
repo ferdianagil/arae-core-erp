@@ -1398,38 +1398,89 @@ const [users, setUsers] = useState(() => {
   const [journals, setJournals] = useState([]);
   const [bankStatements, setBankStatements] = useState([]);
 
-  // 1. Load Petty Cash Wallets from Supabase
-  const walletsRes = await supabaseRest('petty_cash_wallets?select=*');
-if (Array.isArray(walletsRes)) {
-  setPcWallets(
-    walletsRes.map(w => ({
-      id: w.id,
-      name: w.name,
-      projectId: w.project_id || null,
-      holder: w.holder || 'Finance',
-      balance: Number(w.balance) || 0,
-      limit: Number(w.wallet_limit) || 5000000
-    }))
-  );
-}
+    // Load Petty Cash Wallets & Transactions from Supabase on mount
+  useEffect(() => {
+    const loadPettyCash = async () => {
+      try {
+        // 1. Load Petty Cash Wallets from Supabase
+        const walletsRes = await supabaseRest('petty_cash_wallets?select=*');
+        if (Array.isArray(walletsRes)) {
+          setPcWallets(
+            walletsRes.map(w => ({
+              id: w.id,
+              name: w.name,
+              projectId: w.project_id || null,
+              holder: w.holder || 'Finance',
+              balance: Number(w.balance) || 0,
+              limit: Number(w.wallet_limit) || 5000000
+            }))
+          );
+        }
+
+        // 2. Load Petty Cash Transactions from Supabase
+        const txRes = await supabaseRest('petty_cash_transactions?select=*&order=created_at.desc');
+        if (Array.isArray(txRes)) {
+          setPcTransactions(
+            txRes.map(t => ({
+              id: t.id,
+              walletId: t.wallet_id,
+              date: t.tx_date,
+              type: t.tx_type,
+              category: t.category,
+              amount: Number(t.amount) || 0,
+              description: t.description,
+              status: t.status,
+              requestedBy: t.requested_by
+            }))
+          );
+        }
+      } catch (err) {
+        console.error('Failed to load Petty Cash from Supabase:', err);
+      }
+    };
+
+    loadPettyCash();
+  }, []);
+
+function PettyCashModule({ wallets, setWallets, transactions, setTransactions, projects, setProjects, canCreate, canApprove, recordJournalEntry, showToast, supabaseRest }) {
+// ... existing code ...
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-lg font-bold text-slate-900">Petty Cash Kantor & Kas Lapangan Multi-Proyek</h3>
+          <p className="text-xs text-slate-500">Pemisahan mutasi kas kecil kantor dengan kas operasional masing-masing proyek di lapangan</p>
+        </div>
+        {canCreate && (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowWalletModal(true)}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 font-semibold text-sm shadow-sm"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Tambah Dompet Kas</span>
+            </button>
+            <button
+              onClick={() => {
+                if (wallets.length === 0) {
+                  showToast('Buat Dompet Kas terlebih dahulu!');
+                  setShowWalletModal(true);
+                  return;
+                }
+                setTxForm(prev => ({
+                  ...prev,
+                  walletId: prev.walletId && wallets.some(w => w.id === prev.walletId) ? prev.walletId : wallets[0].id
+                }));
+                setShowTxModal(true);
+              }}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold text-sm shadow-sm"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Catat Transaksi / Top-Up Kas</span>
+            </button>
+          </div>
+        )}
+      </div>
   
-// 2. Load Petty Cash Transactions from Supabase
-  const txRes = await supabaseRest('petty_cash_transactions?select=*&order=created_at.desc');
-if (Array.isArray(txRes)) {
-  setPcTransactions(
-    txRes.map(t => ({
-      id: t.id,
-      walletId: t.wallet_id,
-      date: t.tx_date,
-      type: t.tx_type,
-      category: t.category,
-      amount: Number(t.amount) || 0,
-      description: t.description,
-      status: t.status,
-      requestedBy: t.requested_by
-    }))
-  );
-}
   // Print Modal State for A4 Invoice, Kwitansi & SPK Vendor
   const [printPreviewData, setPrintPreviewData] = useState(null); // { type: 'invoice' | 'kwitansi' | 'spk', invoice?, spk? }
 
