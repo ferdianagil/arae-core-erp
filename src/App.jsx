@@ -1398,6 +1398,38 @@ const [users, setUsers] = useState(() => {
   const [journals, setJournals] = useState([]);
   const [bankStatements, setBankStatements] = useState([]);
 
+  // 1. Load Petty Cash Wallets from Supabase
+  const walletsRes = await supabaseRest('petty_cash_wallets?select=*');
+if (Array.isArray(walletsRes)) {
+  setPcWallets(
+    walletsRes.map(w => ({
+      id: w.id,
+      name: w.name,
+      projectId: w.project_id || null,
+      holder: w.holder || 'Finance',
+      balance: Number(w.balance) || 0,
+      limit: Number(w.wallet_limit) || 5000000
+    }))
+  );
+}
+  
+// 2. Load Petty Cash Transactions from Supabase
+  const txRes = await supabaseRest('petty_cash_transactions?select=*&order=created_at.desc');
+if (Array.isArray(txRes)) {
+  setPcTransactions(
+    txRes.map(t => ({
+      id: t.id,
+      walletId: t.wallet_id,
+      date: t.tx_date,
+      type: t.tx_type,
+      category: t.category,
+      amount: Number(t.amount) || 0,
+      description: t.description,
+      status: t.status,
+      requestedBy: t.requested_by
+    }))
+  );
+}
   // Print Modal State for A4 Invoice, Kwitansi & SPK Vendor
   const [printPreviewData, setPrintPreviewData] = useState(null); // { type: 'invoice' | 'kwitansi' | 'spk', invoice?, spk? }
 
