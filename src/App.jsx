@@ -689,11 +689,33 @@ const [users, setUsers] = useState(() => {
           subCategory: a.sub_category || a.subCategory || '',
           normalBalance: a.normal_balance || a.normalBalance || 'Debit',
           balance: prevMap.get(a.code) ? prevMap.get(a.code) : Number(a.balance || 0),
-    }));
-  });
+        }));
+      });
     }
   });
-  }, [supabaseConfig?.url, supabaseConfig?.anonKey, authSession?.access_token]);
+}, [supabaseConfig?.url, supabaseConfig?.anonKey, authSession?.access_token]);
+
+// Always recalculate COA balances whenever journals or chart_of_accounts finish loading
+useEffect(() => {
+  if (!Array.isArray(journals) || journals.length === 0) return;
+  setCoa((prev) =>
+    prev.map((acc) => {
+      let delta = 0;
+      journals.forEach((j) => {
+        const lines = j.lines || j.entries || [];
+        lines.forEach((l) => {
+          if (l.accountCode !== acc.code) return;
+          if (acc.normalBalance === 'Debit') {
+            delta += (Number(l.debit) || 0) - (Number(l.credit) || 0);
+          } else {
+            delta += (Number(l.credit) || 0) - (Number(l.debit) || 0);
+          }
+        });
+      });
+      return { ...acc, balance: delta };
+    })
+  );
+}, [journals]);
   // Helper to push client list changes to Supabase Cloud
   const syncClientToSupabase = async (clientObj, isDelete = false) => {
     const sbUrl = supabaseConfig?.url || '';
