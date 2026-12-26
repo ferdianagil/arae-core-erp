@@ -6110,51 +6110,49 @@ const openEditPo = (po) => {
     installments: Array.isArray(po.installments) ? po.installments : []
   });
 
-    const handlePayInstallment = (po, termId) => {
-       if (!canApprove) return;
-       const term = po.installments.find(t => t.id === termId);
-       if (!term || term.status === 'Paid') return;
-       const today = new Date().toISOString().split('T')[0];
+ const handlePayInstallment = async (po, termId) => {
+    if (!canApprove) return;
+    const term = po.installments.find(t => t.id === termId);
+    if (!term || term.status === 'Paid') return;
+    const today = new Date().toISOString().split('T')[0];
 
-       setPurchaseOrders(prev => prev.map(item => {
-         if (item.id !== po.id) return item;
-         return {
-           ...item,
-           installments: item.installments.map(t =>
-             t.id === termId ? { ...t, status: 'Paid', paidDate: today } : t
-           )
-         };
-       }));
+    const updatedInstallments = po.installments.map(t =>
+      t.id === termId ? { ...t, status: 'Paid', paidDate: today } : t
+    );
 
-    if (po.projectId) {
-      setProjects(prev => prev.map(p => {
-        if (p.id !== po.projectId) return p;
-        const updatedCats = p.rabCategories.map((c, idx) =>
-          idx === 0 ? { ...c, actual: c.actual + term.amount } : c
+    setPurchaseOrders(prev => prev.map(item => {
+      if (item.id !== po.id) return item;
+      return { ...item, installments: updatedInstallments };
+    }));
+
+    if (typeof supabaseRest === 'function') {
+      try {
+        await supabaseRest(
+          `purchase_orders?id=eq.${encodeURIComponent(po.id)}`,
+          'PATCH',
+          { installments: updatedInstallments }
         );
-        return { ...p, rabCategories: updatedCats };
-      }));
+      } catch (err) {
+        console.error('Supabase PATCH PO installment error:', err);
+        showToast('Peringatan: Status bayar PO tersimpan lokal, gagal sinkron ke server.');
+      }
     }
 
-    recordJournalEntry({
-      date: today,
-      ref: `${po.id} (${term.label})`,
-      description: `Pembayaran ${term.label} ke ${po.vendor}`,
-      source: 'PO Module',
-      lines: [
-        {
-          accountCode: po.targetType === 'Project' ? '5-1001' : '1-1301',
-          accountName: po.targetType === 'Project' ? 'HPP - Material Utama (Multiplek, Kayu, Besi)' : 'Persediaan Material Gudang',
-          debit: term.amount,
-          credit: 0
-        },
-        { accountCode: '1-1002', accountName: 'Bank BCA Operasional (604-088-9921)', debit: 0, credit: term.amount }
-      ]
-    });
+    if (typeof recordJournalEntry === 'function') {
+      recordJournalEntry({
+        date: today,
+        ref: po.id,
+        description: `Pembayaran ${term.label} - ${po.vendor} (${po.id})`,
+        source: 'Purchase Order',
+        lines: [
+          { accountCode: '5-1100', debit: Number(term.amount) || 0, credit: 0 },
+          { accountCode: '1-1101', debit: 0, credit: Number(term.amount) || 0 }
+        ]
+      });
+    }
 
-    showToast(`Pembayaran termin ${term.label} sebesar ${formatIDR(term.amount)} berhasil dijurnal.`);
+    showToast(`Pembayaran ${term.label} (${po.id}) berhasil dicatat!`);
   };
-
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
