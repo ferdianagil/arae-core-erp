@@ -961,7 +961,6 @@ useEffect(() => {
     }, 0);
     const bankBalance = bankBalanceFromJournals || (coa.find(c => c.code === '1-1002')?.balance || 0);
     const total = pcWallets.reduce((s, w) => s + Number(w.balance || w.current_balance || 0), 0);
-    const total = pcWallets.reduce((s, w) => s + (Number(w.balance ?? w.current_balance ?? 0) || 0), 0);
     const vendorPayable = purchaseOrders.reduce((sum, po) => {
       const unpaid = po.installments.filter(t => t.status !== 'Paid').reduce((a, b) => a + b.amount, 0);
       return sum + unpaid;
@@ -977,7 +976,7 @@ useEffect(() => {
       return sum + Math.max(0, l.principalAmount - l.paidPrincipal);
     }, 0);
 
-    return {
+      return {
       totalContract,
       totalInvoiced,
       totalCollected,
@@ -992,7 +991,6 @@ useEffect(() => {
       companyDebtRemaining
     };
   }, [projects, invoices, coa, journals, pcWallets, purchaseOrders, spks, employeeLoans, companyLoans]);
-
   // Menu Items filtered by active role permissions
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
