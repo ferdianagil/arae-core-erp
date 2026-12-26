@@ -1624,7 +1624,7 @@ const [users, setUsers] = useState(() => {
       return sum + Math.max(0, l.principalAmount - l.paidPrincipal);
     }, 0);
 
-    return {
+   return {
       totalContract,
       totalInvoiced,
       totalCollected,
@@ -1633,6 +1633,7 @@ const [users, setUsers] = useState(() => {
       totalCostCOA,
       bankBalance,
       total,
+      totalPettyCash: total,
       vendorPayable,
       employeeReceivable,
       companyDebtRemaining
