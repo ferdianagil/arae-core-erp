@@ -1518,7 +1518,7 @@ const [users, setUsers] = useState(() => {
 
   // Helper to append automated Journal Entry + Update COA Balances
   // 1. Inside recordJournalEntry in App (so every payment/PO/invoice saves to Supabase):
-const recordJournalEntry = async ({ date, ref, description, source, lines }) => {
+ const recordJournalEntry = async ({ date, ref, description, source, lines }) => {
     const newEntry = {
       id: `JRN-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       date: date || new Date().toISOString().split('T')[0],
@@ -1528,7 +1528,12 @@ const recordJournalEntry = async ({ date, ref, description, source, lines }) => 
       lines: Array.isArray(lines) ? lines : []
     };
 
-    setJournalEntries(prev => [newEntry, ...prev]);
+    // Use the exact state setter defined in your App component (e.g. setJournals)
+    if (typeof setJournalEntries === 'function') {
+      setJournalEntries(prev => [newEntry, ...prev]);
+    } else if (typeof setJournals === 'function') {
+      setJournals(prev => [newEntry, ...prev]);
+    }
 
     if (typeof supabaseRest === 'function') {
       try {
@@ -3641,14 +3646,14 @@ function InvoicesModule({ invoices, setInvoices, projects, canCreate, canApprove
       await supabaseRest('invoices', 'POST', toDbInvoice(created));
     }
 
-    recordJournalEntry({
-      date: created.issueDate,
-      ref: created.id,
-      description: `Penerbitan Invoice ${created.terminName} - ${proj.name}`,
+        recordJournalEntry({
+      date: today,
+      ref: inv.id,
+      description: `Pelunasan Tagihan ${inv.id} (${inv.terminName || inv.termin_name || ''})`,
       source: 'Invoice Module',
       lines: [
-        { accountCode: '1-1201', accountName: 'Piutang Usaha Proyek (Termin)', debit: calculatedAmount, credit: 0 },
-        { accountCode: '4-1001', accountName: 'Pendapatan Jasa Desain & Build Interior', debit: 0, credit: calculatedAmount }
+        { accountCode: '1-1002', accountName: 'Bank BCA Operasional (604-088-9921)', debit: remaining, credit: 0 },
+        { accountCode: '1-1201', accountName: 'Piutang Usaha Proyek (Termin)', debit: 0, credit: remaining }
       ]
     });
 
