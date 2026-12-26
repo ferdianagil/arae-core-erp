@@ -2056,7 +2056,7 @@ const [users, setUsers] = useState(() => {
           )}
 
        {activeTab === 'po' && (
-          <PurchaseOrderModule
+          <
             purchaseOrders={purchaseOrders}
             setPurchaseOrders={setPurchaseOrders}
             projects={projects}
@@ -5770,14 +5770,222 @@ function PurchaseOrderModule({
   const [showPoModal, setShowPoModal] = useState(false);
   const [poForm, setPoForm] = useState({
     vendor: '',
-    targetType: 'Project',
+    targetType: 'Warehouse Stock',
     projectId: projects[0]?.id || '',
     itemsSummary: '',
+    items: [
+      { id: `ITEM-${Date.now()}`, name: '', qty: 1, unit: 'Lembar', unitPrice: '' }
+    ],
     totalAmount: '',
     installments: [
       { id: 'TERM-1', label: 'Pembayaran Penuh 100%', dueDate: new Date().toISOString().split('T')[0], amount: '', status: 'Unpaid', paidDate: null }
     ]
   });
+
+  // Helper untuk menambah, mengubah, dan menghapus baris material PO
+  const addPoItemRow = () => {
+    setPoForm(prev => ({
+      ...prev,
+      items: [
+        ...(prev.items || []),
+        { id: `ITEM-${Date.now()}-${Math.floor(Math.random() * 100)}`, name: '', qty: 1, unit: 'Pcs', unitPrice: '' }
+      ]
+    }));
+  };
+
+  const updatePoItemRow = (idx, field, value) => {
+    setPoForm(prev => {
+      const nextItems = (prev.items || []).map((row, i) =>
+        i === idx ? { ...row, [field]: value } : row
+      );
+      const calcTotal = nextItems.reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.unitPrice) || 0), 0);
+      const calcSummary = nextItems
+        .filter(it => (it.name || '').trim())
+        .map(it => `${it.name} ${it.qty} ${it.unit}`)
+        .join(', ');
+      return {
+        ...prev,
+        items: nextItems,
+        totalAmount: calcTotal > 0 ? calcTotal : prev.totalAmount,
+        itemsSummary: calcSummary || prev.itemsSummary
+      };
+    });
+  };
+
+  const removePoItemRow = (idx) => {
+    setPoForm(prev => {
+      const nextItems = (prev.items || []).filter((_, i) => i !== idx);
+      const calcTotal = nextItems.reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.unitPrice) || 0), 0);
+      return {
+        ...prev,
+        items: nextItems,
+        totalAmount: calcTotal > 0 ? calcTotal : prev.totalAmount
+      };
+    });
+  };
+
+  // Fungsi untuk menerima barang dari PO dan langsung menambah stok gudang (Supabase + State)
+  const handleReceivePoToStock = async (po) => {
+    if (!po || (po.deliveryStatus || po.delivery_status) === 'Received') return;
+
+    // 1. Update status pengiriman PO menjadi 'Received'
+    setPurchaseOrders(prev => prev.map(item =>
+      item.id === po.id ? { ...item, deliveryStatus: 'Received', delivery_status: 'Received' } : item
+    ));
+
+    if (typeof supabaseRest === 'function') {
+      try {
+        await supabaseRest('purchase_orders', 'PATCH', { delivery_status: 'Received' }, `?id=eq.${encodeURIComponent(po.id)}`);
+      } catch (err) {
+        console.error('Supabase PATCH purchase_orders delivery_status error:', err);
+      }
+    }
+
+    // 2. Masukkan daftar material PO ke Stok Gudang (inventory_items)
+    const poItems = Array.isArray(po.items) && po.items.length > 0 ? po.items : [];
+    for (const poItem of poItems) {
+      const qtyToAdd = Number(poItem.qty || poItem.quantity) || 0;
+      if (qtyToAdd <= 0) continue;
+
+      const unitPrice = Number(poItem.unitPrice || poItem.price || poItem.unitCost) || 0;
+      const itemName = (poItem.name || poItem.description || 'Material PO').trim();
+      const itemSku = (poItem.sku || `MAT-${String(Date.now()).slice(-4)}-${Math.floor(Math.random() * 90 + 10)}`).trim().toUpperCase();
+
+      const existingItem = (inventory || []).find(
+        inv =>
+          (poItem.sku && inv.sku?.toUpperCase() === itemSku) ||
+          inv.name?.toLowerCase() === itemName.toLowerCase()
+      );
+
+      if (existingItem) {
+        const newStock = (Number(existingItem.stock) || 0) + qtyToAdd;
+        setInventory(prev => prev.map(inv =>
+          inv.id === existingItem.id ? { ...inv, stock: newStock } : inv
+        ));
+        if (typeof supabaseRest === 'function') {
+          try {
+            await supabaseRest('inventory_items', 'PATCH', { stock: newStock }, `?id=eq.${encodeURIComponent(existingItem.id)}`);
+          } catch (err) {
+            console.error('Supabase PATCH inventory_items error:', err);
+          }
+        }
+      } else {
+        const newInvItem = {
+          id: `INV-${String(Date.now()).slice(-4)}-${Math.floor(Math.random() * 90 + 10)}`,
+          sku: itemSku,
+          name: itemName,
+          category: poItem.category || 'Material PO',
+          unit: poItem.unit || 'Pcs',
+          stock: qtyToAdd,
+          minStock: 5,
+          unitCost: unitPrice
+        };
+        setInventory(prev => [...prev, newInvItem]);
+        if (typeof supabaseRest === 'function') {
+          try {
+            await supabaseRest('inventory_items', 'POST', {
+              id: newInvItem.id,
+              sku: newInvItem.sku,
+              name: newInvItem.name,
+              category: newInvItem.category,
+              unit: newInvItem.unit,
+              stock: newInvItem.stock,
+              min_stock: newInvItem.minStock,
+              unit_cost: newInvItem.unitCost
+            });
+          } catch (err) {
+            console.error('Supabase POST inventory_items error:', err);
+          }
+        }
+      }
+    }
+
+    showToast(`PO ${po.id} diterima! ${poItems.length} item material berhasil masuk Stok Gudang.`);
+  };
+
+  const handleCreatePo = async (e) => {
+    e.preventDefault();
+    const total = Number(poForm.totalAmount) || 0;
+    const rawInstallments = Array.isArray(poForm.installments) ? poForm.installments : [];
+    const installments = rawInstallments.length > 0
+      ? rawInstallments.map((t, idx) => ({
+          id: t.id || `TERM-${idx + 1}`,
+          label: t.label || `Termin ${idx + 1}`,
+          dueDate: t.dueDate || new Date().toISOString().split('T')[0],
+          amount: Number(t.amount) || 0,
+          status: t.status || 'Unpaid',
+          paidDate: t.paidDate || null
+        }))
+      : [
+          { id: 'TERM-1', label: 'Pembayaran Penuh 100%', dueDate: new Date().toISOString().split('T')[0], amount: total, status: 'Unpaid', paidDate: null }
+        ];
+    const totalScheduled = installments.reduce((s, t) => s + (Number(t.amount) || 0), 0);
+    if (total > 0 && totalScheduled > total) {
+      showToast(`Gagal! Total termin (${formatIDR(totalScheduled)}) melebihi total nilai PO (${formatIDR(total)}).`);
+      return;
+    }
+
+    const cleanItems = (poForm.items || [])
+      .filter(it => (it.name || '').trim())
+      .map(it => ({
+        name: it.name.trim(),
+        qty: Number(it.qty) || 0,
+        unit: it.unit || 'Pcs',
+        unitPrice: Number(it.unitPrice) || 0
+      }));
+    const computedSummary = cleanItems.length > 0
+      ? cleanItems.map(it => `${it.name} ${it.qty} ${it.unit}`).join(', ')
+      : poForm.itemsSummary;
+
+    if (editingPoId) {
+      const updated = {
+        ...poForm,
+        id: editingPoId,
+        projectId: poForm.targetType === 'Project' ? poForm.projectId : null,
+        items: cleanItems,
+        itemsSummary: computedSummary,
+        totalAmount: total,
+        installments
+      };
+      setPurchaseOrders(prev => prev.map(p => (p.id === editingPoId ? { ...p, ...updated } : p)));
+      closePoModal();
+      showToast(`PO ${editingPoId} berhasil diperbarui!`);
+      if (typeof supabaseRest === 'function') {
+        try {
+          await supabaseRest('purchase_orders', 'PATCH', toDbPo(updated), `?id=eq.${encodeURIComponent(editingPoId)}`);
+        } catch (err) {
+          console.error('Supabase PATCH PO error:', err);
+          showToast(`Peringatan: PO diperbarui lokal, gagal sinkron ke server.`);
+        }
+      }
+      return;
+    }
+
+    const created = {
+      id: `PO/ARK/2026/12/0${45 + purchaseOrders.length}`,
+      vendor: poForm.vendor,
+      projectId: poForm.targetType === 'Project' ? poForm.projectId : null,
+      targetType: poForm.targetType,
+      date: new Date().toISOString().split('T')[0],
+      items: cleanItems,
+      itemsSummary: computedSummary,
+      totalAmount: total,
+      deliveryStatus: 'Pending',
+      installments
+    };
+
+    setPurchaseOrders(prev => [created, ...prev]);
+    closePoModal();
+    showToast(`Purchase Order ${created.id} ke ${created.vendor} berhasil diterbitkan!`);
+    if (typeof supabaseRest === 'function') {
+      try {
+        await supabaseRest('purchase_orders', 'POST', toDbPo(created));
+      } catch (err) {
+        console.error('Supabase POST PO error:', err);
+        showToast('Peringatan: PO tersimpan lokal, gagal sinkron ke server.');
+      }
+    }
+  };
 
   const addPoInstallmentRow = () => {
     setPoForm(prev => ({
@@ -6079,7 +6287,6 @@ const openEditPo = (po) => {
           </button>
         )}
       </div>
-
       <div className="space-y-4">
         {purchaseOrders.map(po => {
         const paidSum = po.installments.filter(t => t.status === 'Paid').reduce((s, t) => s + t.amount, 0);
@@ -6105,6 +6312,26 @@ const openEditPo = (po) => {
                   <div className="text-[11px] text-emerald-600 font-medium">Terbayar: {formatIDR(paidSum)}</div>
                 </div>
                 <div className="flex items-center gap-1.5">
+                  {(po.deliveryStatus || po.delivery_status) !== 'Received' ? (
+                    <button
+                      type="button"
+                      onClick={() => handleReceivePoToStock(po)}
+                      className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
+                    >
+                      Terima ke Gudang
+                    </button>
+                  ) : (
+                    <span className="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold">
+                      Masuk Gudang
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => openEditPo(po)}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    Edit PO
+                  </button>
                   <button
                     type="button"
                     onClick={() => openEditPo(po)}
@@ -6196,9 +6423,65 @@ const openEditPo = (po) => {
                   </div>
                 )}
               </div>
+             <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="block font-medium text-slate-700">Daftar Material PO</label>
+                  <button
+                    type="button"
+                    onClick={addPoItemRow}
+                    className="text-xs font-semibold text-amber-600 hover:underline"
+                  >
+                    + Tambah Material
+                  </button>
+                </div>
+                <div className="max-h-44 overflow-y-auto space-y-2 pr-1">
+                  {(poForm.items || []).map((it, idx) => (
+                    <div key={it.id || idx} className="grid grid-cols-12 gap-1.5 items-center">
+                      <input
+                        type="text"
+                        placeholder="Nama material (mis: HPL Taco)"
+                        value={it.name}
+                        onChange={e => updatePoItemRow(idx, 'name', e.target.value)}
+                        className="col-span-5 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs"
+                      />
+                      <input
+                        type="number"
+                        min="1"
+                        placeholder="Qty"
+                        value={it.qty}
+                        onChange={e => updatePoItemRow(idx, 'qty', e.target.value)}
+                        className="col-span-2 px-2 py-1.5 border border-slate-300 rounded-lg text-xs text-center"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Sat"
+                        value={it.unit}
+                        onChange={e => updatePoItemRow(idx, 'unit', e.target.value)}
+                        className="col-span-2 px-2 py-1.5 border border-slate-300 rounded-lg text-xs text-center"
+                      />
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        placeholder="Harga"
+                        value={formatDot(it.unitPrice)}
+                        onChange={e => updatePoItemRow(idx, 'unitPrice', parseDot(e.target.value))}
+                        className="col-span-2 px-2 py-1.5 border border-slate-300 rounded-lg text-xs font-mono"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => removePoItemRow(idx)}
+                        className="col-span-1 text-rose-600 hover:text-rose-800 text-center font-bold"
+                        title="Hapus Baris"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Rincian Material / Jasa</label>
-                <textarea required rows="2" placeholder="HPL Taco 50 Lembar + Edging PVC 10 Roll" value={poForm.itemsSummary} onChange={e => setPoForm({ ...poForm, itemsSummary: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                <label className="block font-medium text-slate-700 mb-1">Ringkasan / Catatan Tambahan</label>
+                <textarea rows="1" placeholder="Otomatis terisi dari daftar material di atas" value={poForm.itemsSummary} onChange={e => setPoForm({ ...poForm, itemsSummary: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs" />
               </div>
               <div>
               <label className="block font-medium text-slate-700 mb-1">Total Nilai PO (Rp)</label>
