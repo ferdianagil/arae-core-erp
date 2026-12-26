@@ -1274,19 +1274,56 @@ const [users, setUsers] = useState(() => {
         });
 
       supabaseRest('journal_entries', 'GET', null, '?select=*&order=entry_date.desc')
-        .then((data) => {
-          if (Array.isArray(data) && typeof setJournalEntries === 'function') {
-            setJournalEntries(data.map((j) => ({
-              ...j,
-              id: j.id,
-              date: j.date || j.entry_date || '',
-              ref: j.ref || j.ref_code || '',
-              description: j.description || '',
-              source: j.source || j.source_module || '',
-              lines: Array.isArray(j.lines) ? j.lines : []
-            })));
+      .then((data) => {
+        console.log('Loaded journal_entries from Supabase:', data);
+        if (Array.isArray(data)) {
+          const mapped = data.map((row) => ({
+            id: row.id,
+            date: row.entry_date || row.date || '',
+            ref: row.ref_code || row.ref || '-',
+            description: row.description || '',
+            source: row.source_module || row.source || 'System',
+            lines: Array.isArray(row.lines) ? row.lines : []
+          }));
+
+          if (typeof setJournalEntries === 'function') {
+            setJournalEntries(mapped);
+          } else if (typeof setJournals === 'function') {
+            setJournals(mapped);
           }
-        });
+
+          // Recalculate COA balances from all loaded journal entries on refresh
+          if (typeof setCoa === 'function') {
+            setCoa((prevCoa) =>
+              prevCoa.map((acc) => {
+                let delta = 0;
+                mapped.forEach((entry) => {
+                  (entry.lines || []).forEach((l) => {
+                    if (l.accountCode !== acc.code) return;
+                    if (acc.normalBalance === 'Debit') {
+                      delta += (Number(l.debit) || 0) - (Number(l.credit) || 0);
+                    } else {
+                      delta += (Number(l.credit) || 0) - (Number(l.debit) || 0);
+                    }
+                  });
+                });
+                return { ...acc, balance: delta };
+              })
+            );
+          }
+        }
+      })
+      .catch((err) => {
+        console.error('Supabase GET journal_entries error:', err);
+      });
+                });
+                return { ...acc, balance: delta };
+              })
+            );
+          }
+        }
+      })
+      .catch(() => {});
 
     supabaseRest('spk_vendors', 'GET', null, '?select=*&order=created_at.desc')
       .then((data) => {
