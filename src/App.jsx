@@ -1608,7 +1608,7 @@ const [users, setUsers] = useState(() => {
       .filter(c => c.category === 'HPP' || c.category === 'Beban Operasional')
       .reduce((s, c) => s + c.balance, 0);
     const bankBalance = coa.find(c => c.code === '1-1002')?.balance || 0;
-    const total = pcWallets.reduce((s, w) => s + w.balance, 0);
+    const total = pcWallets.reduce((s, w) => s + (Number(w.balance ?? w.current_balance ?? 0) || 0), 0);
     const vendorPayable = purchaseOrders.reduce((sum, po) => {
       const unpaid = po.installments.filter(t => t.status !== 'Paid').reduce((a, b) => a + b.amount, 0);
       return sum + unpaid;
