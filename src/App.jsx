@@ -3730,20 +3730,20 @@ function InvoicesModule({ invoices, setInvoices, projects, canCreate, canApprove
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filteredInvoices.map(inv => {
-                const proj = projects.find(p => p.id === inv.projectId);
+                const projId = inv.projectId || inv.project_id;
+                const terminName = inv.terminName || inv.termin_name || '-';
+                const dueDate = inv.dueDate || inv.due_date || '-';
+                const proj = projects.find(p => p.id === projId);
                 return (
-                  <tr key={inv.id} className="hover:bg-slate-50">
-                    <td className="px-4 py-3.5 font-mono text-xs font-semibold text-slate-900">{inv.id}</td>
-                    <td className="px-4 py-3.5">
-                      <div className="font-semibold text-slate-900">{inv.terminName}</div>
-                      <div className="text-xs text-slate-500">{proj?.name}</div>
+                  <tr key={inv.id} className="border-t border-slate-100 hover:bg-slate-50/70">
+                    <td className="px-4 py-3 font-mono text-xs font-bold text-slate-900">{inv.id}</td>
+                    <td className="px-4 py-3">
+                      <div className="font-semibold text-slate-900 text-xs">{proj ? proj.name : projId || '-'}</div>
+                      <div className="text-[11px] text-slate-500">{terminName}</div>
                     </td>
-                    <td className="px-4 py-3.5 text-xs text-slate-600">{formatDate(inv.dueDate)}</td>
-                    <td className="px-4 py-3.5 text-right font-mono font-bold text-slate-900">
-                      <div>{formatIDR(inv.amount)}</div>
-                      {inv.status === 'Partial' && (
-                        <div className="text-[11px] font-normal text-emerald-600">Terbayar: {formatIDR(inv.paidAmount)}</div>
-                      )}
+                    <td className="px-4 py-3 text-xs text-slate-600">{dueDate}</td>
+                    <td className="px-4 py-3 text-right font-mono font-semibold text-slate-900 text-xs">
+                      {formatIDR(inv.amount)}
                     </td>
                     <td className="px-4 py-3.5 text-center">
                       <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
