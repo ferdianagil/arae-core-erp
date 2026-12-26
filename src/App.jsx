@@ -2055,19 +2055,21 @@ const [users, setUsers] = useState(() => {
             />
           )}
 
-          {activeTab === 'po' && (
-            <PurchaseOrderModule
-              purchaseOrders={purchaseOrders}
-              setPurchaseOrders={setPurchaseOrders}
-              projects={projects}
-              setProjects={setProjects}
-              canCreate={can('po', 'create')}
-              canApprove={can('po', 'approve')}
-              recordJournalEntry={recordJournalEntry}
-              showToast={showToast}
-              supabaseRest={supabaseRest}
-            />
-          )}
+       {activeTab === 'po' && (
+          <PurchaseOrderModule
+            purchaseOrders={purchaseOrders}
+            setPurchaseOrders={setPurchaseOrders}
+            projects={projects}
+            setProjects={setProjects}
+            inventory={inventory}
+            setInventory={setInventory}
+            canCreate={can('po', 'create')}
+            canApprove={can('po', 'approve')}
+            recordJournalEntry={recordJournalEntry}
+            showToast={showToast}
+            supabaseRest={supabaseRest}
+          />
+        )}
 
           {activeTab === 'inventory' && (
             <InventoryModule
@@ -5578,7 +5580,19 @@ const handleDeleteWallet = async (e, wallet) => {
 // 5. PURCHASE ORDER (PO) VENDOR DENGAN PELACAKAN PEMBAYARAN TERMIN
 // ============================================================================
 
-function PurchaseOrderModule({ purchaseOrders, setPurchaseOrders, projects, setProjects, canCreate, canApprove, recordJournalEntry, showToast, supabaseRest }) {
+function PurchaseOrderModule({
+  purchaseOrders,
+  setPurchaseOrders,
+  projects,
+  setProjects,
+  inventory,
+  setInventory,
+  canCreate,
+  canApprove,
+  recordJournalEntry,
+  showToast,
+  supabaseRest
+}) {
   const [editingPoId, setEditingPoId] = useState(null);
   const [paymentTermType, setPaymentTermType] = useState('CBD'); // CBD | CAD | Tempo | Cicil | Custom
   const [tempoDays, setTempoDays] = useState(30);
@@ -5848,7 +5862,108 @@ const openEditPo = (po) => {
       : [
           { id: 'TERM-1', label: 'Pembayaran Penuh 100%', dueDate: new Date().toISOString().split('T')[0], amount: total, status: 'Unpaid', paidDate: null }
         ];
+// Fungsi untuk menerima barang dari PO dan langsung menambah stok gudang (Supabase + State)
+  const handleReceivePoToStock = async (po) => {
+    if (!po || po.status === 'Received') return;
 
+    // 1. Update status PO menjadi 'Received'
+    setPurchaseOrders(prev => prev.map(item =>
+      item.id === po.id ? { ...item, status: 'Received' } : item
+    ));
+
+    if (supabaseRest) {
+      try {
+        await supabaseRest(`purchase_orders?id=eq.${encodeURIComponent(po.id)}`, 'PATCH', {
+          status: 'Received'
+        });
+      } catch (err) {
+        console.error('Supabase PATCH purchase_orders status error:', err);
+      }
+    }
+
+    // 2. Masukkan item PO ke Stok Gudang (inventory_items)
+    const poItems = Array.isArray(po.items) ? po.items : [];
+    for (const poItem of poItems) {
+      const qtyToAdd = Number(poItem.qty || poItem.quantity) || 0;
+      if (qtyToAdd <= 0) continue;
+
+      const unitPrice = Number(poItem.unitPrice || poItem.price || poItem.unitCost) || 0;
+      const itemName = (poItem.name || poItem.description || 'Material PO').trim();
+      const itemSku = (poItem.sku || `PO-${String(Date.now()).slice(-4)}`).trim().toUpperCase();
+
+      // Cari berdasarkan SKU atau Nama yang sama di Stok Gudang
+      const existingItem = (inventory || []).find(
+        inv =>
+          (poItem.sku && inv.sku?.toUpperCase() === itemSku) ||
+          inv.name?.toLowerCase() === itemName.toLowerCase()
+      );
+
+      if (existingItem) {
+        const newStock = (Number(existingItem.stock) || 0) + qtyToAdd;
+        setInventory(prev => prev.map(inv =>
+          inv.id === existingItem.id ? { ...inv, stock: newStock } : inv
+        ));
+
+        if (supabaseRest) {
+          try {
+            await supabaseRest(`inventory_items?id=eq.${encodeURIComponent(existingItem.id)}`, 'PATCH', {
+              stock: newStock
+            });
+          } catch (err) {
+            console.error('Supabase PATCH inventory_items from PO error:', err);
+          }
+        }
+      } else {
+        // Jika barang belum ada di gudang, buat item baru otomatis
+        const newInvItem = {
+          id: `INV-${String(Date.now()).slice(-4)}-${Math.floor(Math.random() * 100)}`,
+          sku: itemSku,
+          name: itemName,
+          category: poItem.category || 'Material PO',
+          unit: poItem.unit || 'Pcs',
+          stock: qtyToAdd,
+          minStock: 5,
+          unitCost: unitPrice
+        };
+
+        setInventory(prev => [...prev, newInvItem]);
+
+        if (supabaseRest) {
+          try {
+            await supabaseRest('inventory_items', 'POST', {
+              id: newInvItem.id,
+              sku: newInvItem.sku,
+              name: newInvItem.name,
+              category: newInvItem.category,
+              unit: newInvItem.unit,
+              stock: newInvItem.stock,
+              min_stock: newInvItem.minStock,
+              unit_cost: newInvItem.unitCost
+            });
+          } catch (err) {
+            console.error('Supabase POST inventory_items from PO error:', err);
+          }
+        }
+      }
+    }
+
+    // 3. Catat Jurnal Persediaan (jika ada total nominal PO)
+    const totalAmount = Number(po.totalAmount || po.total || 0);
+    if (totalAmount > 0 && recordJournalEntry) {
+      recordJournalEntry({
+        date: new Date().toISOString().split('T')[0],
+        ref: `GR-${po.id}`,
+        description: `Penerimaan Barang PO ${po.id} (${po.vendorName || po.vendor || 'Supplier'}) ke Gudang`,
+        source: 'Purchase Order Module',
+        lines: [
+          { accountCode: '1-1301', accountName: 'Persediaan Material Gudang', debit: totalAmount, credit: 0 },
+          { accountCode: '2-1001', accountName: 'Hutang Usaha / Supplier', debit: 0, credit: totalAmount }
+        ]
+      });
+    }
+
+    showToast(`PO ${po.id} diterima! Stok gudang berhasil diperbarui otomatis.`);
+  };
     const totalScheduled = installments.reduce((s, t) => s + (Number(t.amount) || 0), 0);
     if (total > 0 && totalScheduled > total) {
       showToast(`Gagal! Total termin (${formatIDR(totalScheduled)}) melebihi total nilai PO (${formatIDR(total)}).`);
