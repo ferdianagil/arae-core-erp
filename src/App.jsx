@@ -1441,6 +1441,23 @@ const [users, setUsers] = useState(() => {
 
     loadPettyCash();
   }, []);
+
+   // 3. Load Inventory Items from Supabase
+      const invRes = await supabaseRest('inventory_items?select=*');
+      if (Array.isArray(invRes)) {
+        setInventory(
+          invRes.map(item => ({
+            id: item.id,
+            sku: item.sku,
+            name: item.name,
+            category: item.category,
+            unit: item.unit,
+            stock: Number(item.stock) || 0,
+            minStock: Number(item.min_stock) || 0,
+            unitCost: Number(item.unit_cost) || 0
+          }))
+        );
+      }
   
   // Print Modal State for A4 Invoice, Kwitansi & SPK Vendor
   const [printPreviewData, setPrintPreviewData] = useState(null); // { type: 'invoice' | 'kwitansi' | 'spk', invoice?, spk? }
@@ -2053,15 +2070,16 @@ const [users, setUsers] = useState(() => {
 
           {activeTab === 'inventory' && (
             <InventoryModule
-              inventory={inventory}
-              setInventory={setInventory}
-              projects={projects}
-              setProjects={setProjects}
-              canCreate={can('inventory', 'create')}
-              canEdit={can('inventory', 'edit')}
-              recordJournalEntry={recordJournalEntry}
-              showToast={showToast}
-            />
+            inventory={inventory}
+            setInventory={setInventory}
+            projects={projects}
+            setProjects={setProjects}
+            canCreate={can('inventory', 'create')}
+            canEdit={can('inventory', 'edit')}
+            recordJournalEntry={recordJournalEntry}
+            showToast={showToast}
+            supabaseRest={supabaseRest}
+          />
           )}
 
           {activeTab === 'company_loans' && (
@@ -6143,8 +6161,18 @@ const openEditPo = (po) => {
 // 6. STOK GUDANG MATERIAL MODULE
 // ============================================================================
 
-function InventoryModule({ inventory, setInventory, projects, setProjects, canCreate, canEdit, recordJournalEntry, showToast }) {
+function InventoryModule({ inventory, setInventory, projects, setProjects, canCreate, canEdit, recordJournalEntry, showToast, supabaseRest }) {
   const [showMoveModal, setShowMoveModal] = useState(false);
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [itemForm, setItemForm] = useState({
+    sku: '',
+    name: '',
+    category: 'Material Utama',
+    unit: 'Lembar',
+    stock: '0',
+    minStock: '5',
+    unitCost: ''
+  });
   const [moveForm, setMoveForm] = useState({
     itemId: inventory[0]?.id || '',
     direction: 'OUT',
@@ -6153,7 +6181,64 @@ function InventoryModule({ inventory, setInventory, projects, setProjects, canCr
     notes: 'Pengambilan material untuk produksi kabinet proyek'
   });
 
-  const handleStockMovement = (e) => {
+  // Helper format angka dengan titik ribuan
+  const formatDot = (val) => {
+    const raw = String(val ?? '').replace(/\D/g, '');
+    return raw ? Number(raw).toLocaleString('id-ID') : '';
+  };
+  const parseDot = (val) => String(val ?? '').replace(/\D/g, '');
+
+  const handleCreateItem = async (e) => {
+    e.preventDefault();
+    const newItem = {
+      id: `INV-${String(Date.now()).slice(-4)}`,
+      sku: itemForm.sku.trim().toUpperCase(),
+      name: itemForm.name.trim(),
+      category: itemForm.category.trim() || 'Material Utama',
+      unit: itemForm.unit.trim() || 'Pcs',
+      stock: Number(itemForm.stock) || 0,
+      minStock: Number(itemForm.minStock) || 0,
+      unitCost: Number(parseDot(itemForm.unitCost)) || 0
+    };
+
+    setInventory(prev => [...prev, newItem]);
+    setMoveForm(prev => ({ ...prev, itemId: newItem.id }));
+
+    if (supabaseRest) {
+      try {
+        await supabaseRest('inventory_items', 'POST', {
+          id: newItem.id,
+          sku: newItem.sku,
+          name: newItem.name,
+          category: newItem.category,
+          unit: newItem.unit,
+          stock: newItem.stock,
+          min_stock: newItem.minStock,
+          unit_cost: newItem.unitCost
+        });
+      } catch (err) {
+        console.error('Supabase POST inventory_items error:', err);
+      }
+    }
+
+    setShowAddModal(false);
+    setItemForm({ sku: '', name: '', category: 'Material Utama', unit: 'Lembar', stock: '0', minStock: '5', unitCost: '' });
+    showToast(`Material "${newItem.name}" berhasil ditambahkan ke gudang!`);
+  };
+
+  const handleDeleteItem = async (item) => {
+    setInventory(prev => prev.filter(i => i.id !== item.id));
+    if (supabaseRest) {
+      try {
+        await supabaseRest(`inventory_items?id=eq.${encodeURIComponent(item.id)}`, 'DELETE');
+      } catch (err) {
+        console.error('Supabase DELETE inventory_items error:', err);
+      }
+    }
+    showToast(`Material "${item.name}" dihapus dari gudang.`);
+  };
+
+  const handleStockMovement = async (e) => {
     e.preventDefault();
     const item = inventory.find(i => i.id === moveForm.itemId);
     const qtyNum = Number(moveForm.qty) || 0;
@@ -6166,20 +6251,29 @@ function InventoryModule({ inventory, setInventory, projects, setProjects, canCr
 
     const totalCost = qtyNum * item.unitCost;
     const today = new Date().toISOString().split('T')[0];
+    const newStock = moveForm.direction === 'IN' ? item.stock + qtyNum : item.stock - qtyNum;
 
     setInventory(prev => prev.map(i => {
       if (i.id !== item.id) return i;
-      return {
-        ...i,
-        stock: moveForm.direction === 'IN' ? i.stock + qtyNum : i.stock - qtyNum
-      };
+      return { ...i, stock: newStock };
     }));
+
+    if (supabaseRest) {
+      try {
+        await supabaseRest(`inventory_items?id=eq.${encodeURIComponent(item.id)}`, 'PATCH', {
+          stock: newStock
+        });
+      } catch (err) {
+        console.error('Supabase PATCH inventory_items error:', err);
+      }
+    }
 
     if (moveForm.direction === 'OUT' && moveForm.projectId) {
       setProjects(prev => prev.map(p => {
         if (p.id !== moveForm.projectId) return p;
-        const updatedCats = p.rabCategories.map((c, idx) =>
-          idx === 0 ? { ...c, actual: c.actual + totalCost } : c
+        const cats = p.rabCategories || p.rab_categories || [];
+        const updatedCats = cats.map((c, idx) =>
+          idx === 0 ? { ...c, actual: (Number(c.actual) || 0) + totalCost } : c
         );
         return { ...p, rabCategories: updatedCats };
       }));
@@ -6212,13 +6306,34 @@ function InventoryModule({ inventory, setInventory, projects, setProjects, canCr
           </p>
         </div>
         {(canCreate || canEdit) && (
-          <button
-            onClick={() => setShowMoveModal(true)}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold text-sm shadow-sm"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Catat Barang Masuk / Keluar Proyek</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowAddModal(true)}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 font-semibold text-sm shadow-sm"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Tambah Material Baru</span>
+            </button>
+            <button
+              onClick={() => {
+                if (inventory.length === 0) {
+                  showToast('Tambahkan material baru terlebih dahulu!');
+                  setShowAddModal(true);
+                  return;
+                }
+                setMoveForm(prev => ({
+                  ...prev,
+                  itemId: prev.itemId && inventory.some(i => i.id === prev.itemId) ? prev.itemId : inventory[0].id
+                }));
+                setShowMoveModal(true);
+              }}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold text-sm shadow-sm"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Catat Barang Masuk / Keluar Proyek</span>
+            </button>
+          </div>
         )}
       </div>
 
@@ -6233,6 +6348,7 @@ function InventoryModule({ inventory, setInventory, projects, setProjects, canCr
                 <th className="px-4 py-3 text-right">Harga Satuan</th>
                 <th className="px-4 py-3 text-center">Stok Tersedia</th>
                 <th className="px-4 py-3 text-right">Nilai Persediaan</th>
+                <th className="px-4 py-3 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -6254,6 +6370,16 @@ function InventoryModule({ inventory, setInventory, projects, setProjects, canCr
                     <td className="px-4 py-3 text-right font-mono font-semibold text-slate-900">
                       {formatIDR(item.stock * item.unitCost)}
                     </td>
+                    <td className="px-4 py-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteItem(item)}
+                        className="p-1 text-rose-500 hover:text-rose-700"
+                        title="Hapus Material"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </td>
                   </tr>
                 );
               })}
@@ -6261,6 +6387,64 @@ function InventoryModule({ inventory, setInventory, projects, setProjects, canCr
           </table>
         </div>
       </div>
+
+      {/* MODAL TAMBAH MATERIAL BARU */}
+      {showAddModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
+              <h3 className="font-bold text-lg text-slate-900">Tambah Material Gudang</h3>
+              <button onClick={() => setShowAddModal(false)}><X className="w-5 h-5 text-slate-400" /></button>
+            </div>
+            <form onSubmit={handleCreateItem} className="space-y-4 text-sm">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Kode SKU</label>
+                  <input required type="text" placeholder="MAT-001" value={itemForm.sku} onChange={e => setItemForm({ ...itemForm, sku: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono uppercase" />
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Kategori</label>
+                  <input required type="text" placeholder="Multiplek / Hardware" value={itemForm.category} onChange={e => setItemForm({ ...itemForm, category: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                </div>
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Nama Material / Hardware</label>
+                <input required type="text" placeholder="Contoh: Multiplek 18mm Meranti" value={itemForm.name} onChange={e => setItemForm({ ...itemForm, name: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Satuan</label>
+                  <input required type="text" placeholder="Lembar" value={itemForm.unit} onChange={e => setItemForm({ ...itemForm, unit: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Stok Awal</label>
+                  <input required type="number" min="0" value={itemForm.stock} onChange={e => setItemForm({ ...itemForm, stock: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Min. Stok</label>
+                  <input required type="number" min="0" value={itemForm.minStock} onChange={e => setItemForm({ ...itemForm, minStock: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                </div>
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Harga Satuan (Rp)</label>
+                <input
+                  required
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="285.000"
+                  value={formatDot(itemForm.unitCost)}
+                  onChange={e => setItemForm({ ...itemForm, unitCost: parseDot(e.target.value) })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setShowAddModal(false)} className="px-4 py-2 rounded-xl border border-slate-300">Batal</button>
+                <button type="submit" className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold">Simpan Material</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* MODAL MUTASI BARANG GUDANG */}
       {showMoveModal && (
@@ -6315,7 +6499,6 @@ function InventoryModule({ inventory, setInventory, projects, setProjects, canCr
     </div>
   );
 }
-
 // ============================================================================
 // 6B. PINJAMAN & PENDANAAN PERUSAHAAN (SUNTIKAN OWNER, BANK, GADAI)
 // ============================================================================
