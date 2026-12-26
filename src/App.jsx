@@ -3501,27 +3501,27 @@ function InvoicesModule({ invoices, setInvoices, projects, canCreate, canApprove
     setShowCreateModal(true);
   };
 
-  const openEditModal = (inv) => {
+ const openEditModal = (inv) => {
     setEditingInvId(inv.id);
     setValueMode('manual');
     setNewInv({
       id: inv.id,
-      projectId: inv.projectId,
-      terminName: inv.terminName,
-      terminPercentage: inv.terminPercentage || 0,
+      projectId: inv.projectId || inv.project_id || '',
+      terminName: inv.terminName || inv.termin_name || '',
+      terminPercentage: inv.terminPercentage ?? inv.termin_percentage ?? 0,
       manualAmount: inv.amount || '',
-      dueDate: inv.dueDate || '2026-12-30',
+      dueDate: inv.dueDate || inv.due_date || '2026-12-30',
       notes: inv.notes || ''
     });
     setShowCreateModal(true);
   };
 
-  // Project-level Invoice Tracker Summary
+   // Project-level Invoice Tracker Summary
   const projectTrackerSummary = useMemo(() => {
     return projects.map(proj => {
-      const projInvoices = invoices.filter(i => i.projectId === proj.id);
+      const projInvoices = invoices.filter(i => (i.projectId || i.project_id) === proj.id);
       const totalBilled = projInvoices.reduce((s, i) => s + Number(i.amount || 0), 0);
-      const totalPaid = projInvoices.reduce((s, i) => s + Number(i.paidAmount || 0), 0);
+      const totalPaid = projInvoices.reduce((s, i) => s + Number(i.paidAmount ?? i.paid_amount ?? 0), 0);
       const unbilledContract = Math.max(0, proj.contractValue - totalBilled);
       const outstandingAR = totalBilled - totalPaid;
       return {
@@ -3537,7 +3537,7 @@ function InvoicesModule({ invoices, setInvoices, projects, canCreate, canApprove
 
   const filteredInvoices = filterProject === 'ALL'
     ? invoices
-    : invoices.filter(i => i.projectId === filterProject);
+    : invoices.filter(i => (i.projectId || i.project_id) === filterProject);
 
   const handleSaveInvoice = async (e) => {
     e.preventDefault();
