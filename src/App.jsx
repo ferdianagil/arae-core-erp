@@ -6768,13 +6768,23 @@ const handleRecordPayrollDeduction = async (loan) => {
       { period: `Cicilan ke-${nextPaidCount}`, date: today, amount: deductionAmount, method: 'Potong Gaji Bulanan' }
     ];
 
+    setLoans(prev => prev.map(l => {
+      if (l.id !== loan.id) return l;
+      return {
+        ...l,
+        paidInstallments: nextPaidCount,
+        status: nextStatus,
+        history: nextHistory
+      };
+    }));
+
     // Persist payroll deduction update to Supabase
     if (supabaseRest) {
       try {
         await supabaseRest(`employee_loans?id=eq.${encodeURIComponent(loan.id)}`, 'PATCH', {
           paid_installments: nextPaidCount,
           status: nextStatus,
-          history: nextHistory,
+          history: nextHistory
         });
       } catch (err) {
         console.error('Supabase PATCH employee_loans error:', err);
@@ -6788,12 +6798,12 @@ const handleRecordPayrollDeduction = async (loan) => {
       description: `Potong Gaji Cicilan Kasbon ${loan.employeeName} (Ke-${nextPaidCount}/${loan.tenorMonths})`,
       source: 'HR Loans Module',
       lines: [
-        { accountCode: '6-1001', accountName: 'Beban Gaji & Tunjangan Staf Kantor', debit: loan.monthlyInstallment, credit: 0 },
-        { accountCode: '1-1202', accountName: 'Piutang Kasbon Karyawan', debit: 0, credit: loan.monthlyInstallment },
+        { accountCode: '6-1001', accountName: 'Beban Gaji & Tunjangan Staf Kantor', debit: deductionAmount, credit: 0 },
+        { accountCode: '1-1202', accountName: 'Piutang Kasbon Karyawan', debit: 0, credit: deductionAmount },
       ]
     });
 
-    showToast(`Cicilan ke-${nextPaidCount} kasbon ${loan.employeeName} berhasil dipotong.`);
+    showToast(`Cicilan ke-${nextPaidCount} kasbon ${loan.employeeName} (${formatIDR(deductionAmount)}) berhasil dipotong.`);
   };
 
   return (
