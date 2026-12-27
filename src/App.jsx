@@ -6722,26 +6722,16 @@ function EmployeeLoansModule({ loans, setLoans, canCreate, canApprove, recordJou
       }
     }
 
- recordJournalEntry({
-      date: created.disbursementDate,
+recordJournalEntry({
+      date: today,
       ref: created.id,
-      description: `Penerimaan Dana Pinjaman (${created.sourceType}) dari ${created.lenderName}`,
-      source: 'Company Financing Module',
-    const nextStatus = isFinished ? 'Paid Off' : 'Active';
-    const nextHistory = [
-      ...(loan.history || []),
-      { period: `Cicilan ke-${nextPaidCount}`, date: today, amount: loan.monthlyInstallment, method: 'Potong Gaji Bulanan' }
-    ];
-
-    setLoans(prev => prev.map(l => {
-      if (l.id !== loan.id) return l;
-      return {
-        ...l,
-        paidInstallments: nextPaidCount,
-        status: nextStatus,
-        history: nextHistory
-      };
-    }));
+      description: `Pencairan Kasbon Karyawan a.n. ${created.employeeName}`,
+      source: 'HR Loans Module',
+      lines: [
+        { accountCode: '1-1202', accountName: 'Piutang Kasbon Karyawan', debit: total, credit: 0 },
+        { accountCode: '1-1002', accountName: 'Bank BCA Operasional (604-088-9921)', debit: 0, credit: total },
+      ]
+    });
 
     setShowLoanModal(false);
     setLoanForm({ employeeName: '', position: '', department: 'Produksi', totalLoan: '', tenorMonths: 4, reason: '' });
