@@ -6269,9 +6269,7 @@ const formatDot = (val) => {
       '2-2103': 'Hutang Gadai Aset / BPKB / Sertifikat'
     };
 
-    setLoans(prev => prev.map(l => {
-      if (l.id !== payModalLoan.id) return l;
-        const nextPaidPrincipal = Math.min(payModalLoan.principalAmount, payModalLoan.paidPrincipal + pPaid);
+    const nextPaidPrincipal = Math.min(payModalLoan.principalAmount, payModalLoan.paidPrincipal + pPaid);
     const nextTotalInterestPaid = payModalLoan.totalInterestPaid + iPaid;
     const nextStatus = nextPaidPrincipal >= payModalLoan.principalAmount ? 'Paid Off' : 'Active';
     const nextPayments = [
