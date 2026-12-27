@@ -680,20 +680,44 @@ const [users, setUsers] = useState(() => {
         }
       });
  supabaseRest('chart_of_accounts', 'GET', null, '?select=*&order=code.asc')
-  .then((data) => {
-    if (Array.isArray(data) && typeof setCoa === 'function') {
-      setCoa((prev) => {
-        const prevMap = new Map(prev.map((p) => [p.code, p.balance]));
-        return data.map((a) => ({
-          ...a,
-          subCategory: a.sub_category || a.subCategory || '',
-          normalBalance: a.normal_balance || a.normalBalance || 'Debit',
-          balance: prevMap.get(a.code) ? prevMap.get(a.code) : Number(a.balance || 0),
-        }));
-      });
+        .then((data) => {
+          if (Array.isArray(data) && typeof setCoa === 'function') {
+            setCoa((prev) => {
+              const prevMap = new Map(prev.map((p) => [p.code, p.balance]));
+              return data.map((a) => ({
+                ...a,
+                subCategory: a.sub_category || a.subCategory || '',
+                normalBalance: a.normal_balance || a.normalBalance || 'Debit',
+                balance: prevMap.get(a.code) ? prevMap.get(a.code) : Number(a.balance || 0),
+              }));
+            });
+          }
+        });
+      supabaseRest('company_loans', 'GET', null, '?select=*&order=created_at.desc')
+        .then((data) => {
+          if (Array.isArray(data) && typeof setCompanyLoans === 'function') {
+            setCompanyLoans(
+              data.map((l) => ({
+                id: l.id,
+                sourceType: l.source_type || l.sourceType || 'Owner',
+                lenderName: l.lender_name || l.lenderName || '',
+                purpose: l.purpose || '',
+                collateral: l.collateral || 'Tanpa Agunan',
+                disbursementDate: l.disbursement_date || l.disbursementDate || '',
+                dueDate: l.due_date || l.dueDate || '',
+                principalAmount: Number(l.principal_amount ?? l.principalAmount ?? 0),
+                paidPrincipal: Number(l.paid_principal ?? l.paidPrincipal ?? 0),
+                interestRatePercent: Number(l.interest_rate_percent ?? l.interestRatePercent ?? 0),
+                totalInterestPaid: Number(l.total_interest_paid ?? l.totalInterestPaid ?? 0),
+                coaCode: l.coa_code || l.coaCode || '2-2101',
+                status: l.status || 'Active',
+                payments: Array.isArray(l.payments) ? l.payments : [],
+              }))
+            );
+          }
+        });
     }
-  });
-}, [supabaseConfig?.url, supabaseConfig?.anonKey, authSession?.access_token]);
+  }, [supabaseConfig?.url, supabaseConfig?.anonKey, authSession?.access_token]);
 
 
   // Helper to push client list changes to Supabase Cloud
