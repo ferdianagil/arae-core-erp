@@ -6683,26 +6683,6 @@ function EmployeeLoansModule({ loans, setLoans, canCreate, canApprove, recordJou
     }).length;
     return { totalDisbursed, totalPaid, totalRemaining, activeEmployeesCount };
   }, [loans]);
-// ... existing code ...
-  const handleRecordPayrollDeduction = async (loan) => {
-    if (!canApprove) return;
-    const total = Number(loan.totalLoan) || 0;
-    const monthly = Number(loan.monthlyInstallment) || 0;
-    const currentPaidCount = Number(loan.paidInstallments) || 0;
-    const currentPaid = currentPaidCount * monthly;
-    const remainingBefore = Math.max(0, total - currentPaid);
-    if (remainingBefore <= 0) return;
-
-    const payAmount = Math.min(monthly, remainingBefore);
-    const nextPaidCount = currentPaidCount + 1;
-    const nextRemaining = Math.max(0, remainingBefore - payAmount);
-    const isFinished = nextRemaining <= 0;
-    const today = new Date().toISOString().split('T')[0];
-    const nextStatus = isFinished ? 'Paid Off' : 'Active';
-    const nextHistory = [
-      ...(loan.history || []),
-      { period: `Cicilan ke-${nextPaidCount}`, date: today, amount: payAmount, method: 'Potong Gaji Bulanan' }
-    ];
 
     setLoans(prev => [created, ...prev]);
 
@@ -6746,25 +6726,24 @@ recordJournalEntry({
   };
 
   const handleRecordPayrollDeduction = async (loan) => {
-    if (!canApprove || loan.status === 'Paid Off') return;
-    const nextPaidCount = loan.paidInstallments + 1;
-    const isFinished = nextPaidCount >= loan.tenorMonths;
+    if (!canApprove) return;
+    const total = Number(loan.totalLoan) || 0;
+    const monthly = Number(loan.monthlyInstallment) || 0;
+    const currentPaidCount = Number(loan.paidInstallments) || 0;
+    const currentPaid = currentPaidCount * monthly;
+    const remainingBefore = Math.max(0, total - currentPaid);
+    if (remainingBefore <= 0) return;
+
+    const payAmount = Math.min(monthly, remainingBefore);
+    const nextPaidCount = currentPaidCount + 1;
+    const nextRemaining = Math.max(0, remainingBefore - payAmount);
+    const isFinished = nextRemaining <= 0;
     const today = new Date().toISOString().split('T')[0];
     const nextStatus = isFinished ? 'Paid Off' : 'Active';
     const nextHistory = [
       ...(loan.history || []),
-      { period: `Cicilan ke-${nextPaidCount}`, date: today, amount: loan.monthlyInstallment, method: 'Potong Gaji Bulanan' }
+      { period: `Cicilan ke-${nextPaidCount}`, date: today, amount: payAmount, method: 'Potong Gaji Bulanan' }
     ];
-
-    setLoans(prev => prev.map(l => {
-      if (l.id !== loan.id) return l;
-      return {
-        ...l,
-        paidInstallments: nextPaidCount,
-        status: nextStatus,
-        history: nextHistory
-      };
-    }));
 
     // Persist payroll deduction update to Supabase
     if (supabaseRest) {
