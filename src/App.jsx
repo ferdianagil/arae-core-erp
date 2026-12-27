@@ -6684,9 +6684,32 @@ function EmployeeLoansModule({ loans, setLoans, canCreate, canApprove, recordJou
     return { totalDisbursed, totalPaid, totalRemaining, activeEmployeesCount };
   }, [loans]);
 
+  const handleCreateLoan = async (e) => {
+    e.preventDefault();
+    const total = parseDot(loanForm.totalLoan);
+    const tenor = Number(loanForm.tenorMonths) || 1;
+    const customMonthly = parseDot(loanForm.monthlyInstallment);
+    const monthly = customMonthly > 0 ? customMonthly : Math.round(total / tenor);
+    const today = new Date().toISOString().split('T')[0];
+
+    const created = {
+      id: `KSB-2026-00${loans.length + 1}`,
+      employeeName: loanForm.employeeName,
+      position: loanForm.position,
+      department: loanForm.department,
+      loanDate: today,
+      totalLoan: total,
+      tenorMonths: tenor,
+      monthlyInstallment: monthly,
+      paidInstallments: 0,
+      reason: loanForm.reason,
+      status: 'Active',
+      history: []
+    };
+
     setLoans(prev => [created, ...prev]);
 
-     // Persist new kasbon to Supabase
+    // Persist new kasbon to Supabase
     if (supabaseRest) {
       try {
         await supabaseRest('employee_loans', 'POST', {
