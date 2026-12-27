@@ -6953,7 +6953,6 @@ recordJournalEntry({
       )}
     </div>
   );
-}
 
 // ============================================================================
 // 8. AKUNTANSI INTI: COA, JURNAL UMUM & REKONSILIASI REKENING KORAN OTOMATIS
