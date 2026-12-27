@@ -737,7 +737,7 @@ const [users, setUsers] = useState(() => {
             );
           }
         });
-   supabaseRest('employee_loans', 'GET', null, '?select=*&order=created_at.desc')
+   supabaseRest('employee_loans', 'GET', null, '?select=*')
         .then((data) => {
           if (Array.isArray(data) && typeof setEmployeeLoans === 'function') {
             setEmployeeLoans(
@@ -1581,7 +1581,7 @@ useEffect(() => {
           />
         )}
 
-          {activeTab === 'hr_loans' && (
+         {activeTab === 'hr_loans' && (
         <EmployeeLoansModule
           loans={employeeLoans}
           setLoans={setEmployeeLoans}
@@ -6676,9 +6676,9 @@ function EmployeeLoansModule({ loans, setLoans, canCreate, canApprove, recordJou
     return { totalDisbursed, totalPaid, totalRemaining, activeEmployeesCount };
   }, [loans]);
 
-  const handleCreateLoan = (e) => {
+  const handleCreateLoan = async (e) => {
     e.preventDefault();
-    const total = Number(loanForm.totalLoan) || 0;
+    const total = parseDot(loanForm.totalLoan);
     const tenor = Number(loanForm.tenorMonths) || 1;
     const monthly = Math.round(total / tenor);
     const today = new Date().toISOString().split('T')[0];
@@ -6695,21 +6695,56 @@ function EmployeeLoansModule({ loans, setLoans, canCreate, canApprove, recordJou
       paidInstallments: 0,
       reason: loanForm.reason,
       status: 'Active',
-      history: []
+      payments: []
     };
 
     setLoans(prev => [created, ...prev]);
 
-    recordJournalEntry({
-      date: today,
+    // Persist new company loan to Supabase
+    if (supabaseRest) {
+      try {
+        await supabaseRest('company_loans', 'POST', {
+          id: created.id,
+          source_type: created.sourceType,
+          lender_name: created.lenderName,
+          purpose: created.purpose,
+          collateral: created.collateral,
+          disbursement_date: created.disbursementDate,
+          due_date: created.dueDate,
+          principal_amount: created.principalAmount,
+          paid_principal: created.paidPrincipal,
+          interest_rate_percent: created.interestRatePercent,
+          total_interest_paid: created.totalInterestPaid,
+          coa_code: created.coaCode,
+          status: created.status,
+          payments: created.payments,
+        });
+      } catch (err) {
+        console.error('Supabase POST company_loans error:', err);
+        showToast(`Gagal simpan pinjaman ke Supabase: ${err.message || err}`);
+      }
+    }
+
+ recordJournalEntry({
+      date: created.disbursementDate,
       ref: created.id,
-      description: `Pencairan Kasbon Karyawan a.n. ${created.employeeName}`,
-      source: 'HR Loans Module',
-      lines: [
-        { accountCode: '1-1202', accountName: 'Piutang Kasbon Karyawan', debit: total, credit: 0 },
-        { accountCode: '1-1002', accountName: 'Bank BCA Operasional (604-088-9921)', debit: 0, credit: total },
-      ]
-    });
+      description: `Penerimaan Dana Pinjaman (${created.sourceType}) dari ${created.lenderName}`,
+      source: 'Company Financing Module',
+    const nextStatus = isFinished ? 'Paid Off' : 'Active';
+    const nextHistory = [
+      ...(loan.history || []),
+      { period: `Cicilan ke-${nextPaidCount}`, date: today, amount: loan.monthlyInstallment, method: 'Potong Gaji Bulanan' }
+    ];
+
+    setLoans(prev => prev.map(l => {
+      if (l.id !== loan.id) return l;
+      return {
+        ...l,
+        paidInstallments: nextPaidCount,
+        status: nextStatus,
+        history: nextHistory
+      };
+    }));
 
     setShowLoanModal(false);
     setLoanForm({ employeeName: '', position: '', department: 'Produksi', totalLoan: '', tenorMonths: 4, reason: '' });
