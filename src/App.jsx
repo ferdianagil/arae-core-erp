@@ -6665,37 +6665,44 @@ function EmployeeLoansModule({ loans, setLoans, canCreate, canApprove, recordJou
     reason: ''
   });
 
-  // Ringkasan Kasbon Karyawan
+  // Ringkasan Kasbon Karyawan (pastikan selalu Number agar tidak jadi string concatenation)
   const loanSummary = useMemo(() => {
-    const totalDisbursed = loans.reduce((s, l) => s + l.totalLoan, 0);
-    const totalPaid = loans.reduce((s, l) => s + (l.paidInstallments * l.monthlyInstallment), 0);
+    const totalDisbursed = loans.reduce((s, l) => s + (Number(l.totalLoan) || 0), 0);
+    const totalPaid = loans.reduce((s, l) => {
+      const total = Number(l.totalLoan) || 0;
+      const monthly = Number(l.monthlyInstallment) || 0;
+      const paidCount = Number(l.paidInstallments) || 0;
+      return s + Math.min(total, paidCount * monthly);
+    }, 0);
     const totalRemaining = Math.max(0, totalDisbursed - totalPaid);
-    const activeEmployeesCount = loans.filter(l => l.status !== 'Paid Off').length;
+    const activeEmployeesCount = loans.filter(l => {
+      const total = Number(l.totalLoan) || 0;
+      const monthly = Number(l.monthlyInstallment) || 0;
+      const paidCount = Number(l.paidInstallments) || 0;
+      return Math.max(0, total - paidCount * monthly) > 0;
+    }).length;
     return { totalDisbursed, totalPaid, totalRemaining, activeEmployeesCount };
   }, [loans]);
+// ... existing code ...
+  const handleRecordPayrollDeduction = async (loan) => {
+    if (!canApprove) return;
+    const total = Number(loan.totalLoan) || 0;
+    const monthly = Number(loan.monthlyInstallment) || 0;
+    const currentPaidCount = Number(loan.paidInstallments) || 0;
+    const currentPaid = currentPaidCount * monthly;
+    const remainingBefore = Math.max(0, total - currentPaid);
+    if (remainingBefore <= 0) return;
 
- const handleCreateLoan = async (e) => {
-    e.preventDefault();
-    const total = parseDot(loanForm.totalLoan);
-    const tenor = Number(loanForm.tenorMonths) || 1;
-    const customMonthly = parseDot(loanForm.monthlyInstallment);
-    const monthly = customMonthly > 0 ? customMonthly : Math.round(total / tenor);
+    const payAmount = Math.min(monthly, remainingBefore);
+    const nextPaidCount = currentPaidCount + 1;
+    const nextRemaining = Math.max(0, remainingBefore - payAmount);
+    const isFinished = nextRemaining <= 0;
     const today = new Date().toISOString().split('T')[0];
-
-    const created = {
-      id: `KSB-2026-00${loans.length + 1}`,
-      employeeName: loanForm.employeeName,
-      position: loanForm.position,
-      department: loanForm.department,
-      loanDate: today,
-      totalLoan: total,
-      tenorMonths: tenor,
-      monthlyInstallment: monthly,
-      paidInstallments: 0,
-      reason: loanForm.reason,
-      status: 'Active',
-      payments: []
-    };
+    const nextStatus = isFinished ? 'Paid Off' : 'Active';
+    const nextHistory = [
+      ...(loan.history || []),
+      { period: `Cicilan ke-${nextPaidCount}`, date: today, amount: payAmount, method: 'Potong Gaji Bulanan' }
+    ];
 
     setLoans(prev => [created, ...prev]);
 
