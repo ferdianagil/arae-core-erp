@@ -6178,14 +6178,16 @@ function CompanyLoansModule({ loans, setLoans, canCreate, canApprove, recordJour
 
     return { totalFacility, totalPrincipalPaid, remainingPrincipal, totalInterestPaid, bySource };
   }, [loans]);
-const formatDot = (val) => {
+ // Format angka dengan titik otomatis saat mengetik (contoh: 10000000 -> 10.000.000)
+  const formatDot = (val) => {
     const digits = String(val ?? '').replace(/\D/g, '');
     return digits ? Number(digits).toLocaleString('id-ID') : '';
   };
   const parseDot = (val) => Number(String(val ?? '').replace(/\D/g, '')) || 0;
+
   const handleCreateLoan = async (e) => {
     e.preventDefault();
-    const amt = Number(loanForm.principalAmount) || 0;
+    const amt = parseDot(loanForm.principalAmount);
     if (amt <= 0) return;
 
     const coaMapping = {
@@ -6234,7 +6236,11 @@ const formatDot = (val) => {
         });
       } catch (err) {
         console.error('Supabase POST company_loans error:', err);
+        showToast(`Gagal simpan pinjaman ke Supabase: ${err.message || err}`);
       }
+    } else {
+      showToast('Peringatan: supabaseRest tidak terhubung ke Pinjaman Perusahaan.');
+    }
     }
 
     // Auto Journal: Debit Bank BCA (1-1002), Credit Liability (2-2101 / 2-2102 / 2-2103)
@@ -6254,7 +6260,7 @@ const formatDot = (val) => {
     showToast(`Dana masuk sebesar ${formatIDR(amt)} (${created.sourceType}) berhasil dicatat & dijurnal ke Bank BCA!`);
   };
 
-   const handleRecordRepayment = async (e) => {
+  const handleRecordRepayment = async (e) => {
     e.preventDefault();
     if (!payModalLoan) return;
     const pPaid = parseDot(payForm.principalPaid);
@@ -6269,7 +6275,7 @@ const formatDot = (val) => {
       '2-2103': 'Hutang Gadai Aset / BPKB / Sertifikat'
     };
 
-    const nextPaidPrincipal = Math.min(payModalLoan.principalAmount, payModalLoan.paidPrincipal + pPaid);
+     const nextPaidPrincipal = Math.min(payModalLoan.principalAmount, payModalLoan.paidPrincipal + pPaid);
     const nextTotalInterestPaid = payModalLoan.totalInterestPaid + iPaid;
     const nextStatus = nextPaidPrincipal >= payModalLoan.principalAmount ? 'Paid Off' : 'Active';
     const nextPayments = [
