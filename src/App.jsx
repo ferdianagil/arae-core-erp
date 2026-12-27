@@ -6242,7 +6242,6 @@ function CompanyLoansModule({ loans, setLoans, canCreate, canApprove, recordJour
     } else {
       showToast('Peringatan: supabaseRest tidak terhubung ke Pinjaman Perusahaan.');
     }
-    }
 
     // Auto Journal: Debit Bank BCA (1-1002), Credit Liability (2-2101 / 2-2102 / 2-2103)
     recordJournalEntry({
