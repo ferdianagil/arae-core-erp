@@ -6661,6 +6661,7 @@ function EmployeeLoansModule({ loans, setLoans, canCreate, canApprove, recordJou
     department: 'Produksi',
     totalLoan: '',
     tenorMonths: 4,
+    monthlyInstallment: '',
     reason: ''
   });
 
@@ -6673,11 +6674,12 @@ function EmployeeLoansModule({ loans, setLoans, canCreate, canApprove, recordJou
     return { totalDisbursed, totalPaid, totalRemaining, activeEmployeesCount };
   }, [loans]);
 
-  const handleCreateLoan = async (e) => {
+ const handleCreateLoan = async (e) => {
     e.preventDefault();
     const total = parseDot(loanForm.totalLoan);
     const tenor = Number(loanForm.tenorMonths) || 1;
-    const monthly = Math.round(total / tenor);
+    const customMonthly = parseDot(loanForm.monthlyInstallment);
+    const monthly = customMonthly > 0 ? customMonthly : Math.round(total / tenor);
     const today = new Date().toISOString().split('T')[0];
 
     const created = {
@@ -6731,8 +6733,8 @@ recordJournalEntry({
       ]
     });
 
-    setShowLoanModal(false);
-    setLoanForm({ employeeName: '', position: '', department: 'Produksi', totalLoan: '', tenorMonths: 4, reason: '' });
+   setShowLoanModal(false);
+    setLoanForm({ employeeName: '', position: '', department: 'Produksi', totalLoan: '', tenorMonths: 4, monthlyInstallment: '', reason: '' });
     showToast(`Kasbon ${created.employeeName} sebesar ${formatIDR(total)} berhasil dicatat & dijurnal.`);
   };
 
@@ -6921,9 +6923,35 @@ recordJournalEntry({
                       />
                     </div>
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">Tenor Cicilan (Bulan)</label>
-                  <input required type="number" min="1" max="24" value={loanForm.tenorMonths} onChange={e => setLoanForm({ ...loanForm, tenorMonths: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
-                </div>
+                      <label className="block font-medium text-slate-700 mb-1">Tenor Cicilan (Bulan)</label>
+                      <input
+                        required
+                        type="number"
+                        min="1"
+                        max="36"
+                        value={loanForm.tenorMonths}
+                        onChange={e => setLoanForm({ ...loanForm, tenorMonths: e.target.value })}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block font-medium text-slate-700 mb-1">
+                      Cicilan / Bulan (Rp) <span className="text-slate-400 font-normal">(Opsional — kosongkan untuk bagi rata)</span>
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      placeholder={
+                        parseDot(loanForm.totalLoan) > 0 && Number(loanForm.tenorMonths) > 0
+                          ? formatDot(Math.round(parseDot(loanForm.totalLoan) / Number(loanForm.tenorMonths)))
+                          : '1.500.000'
+                      }
+                      value={loanForm.monthlyInstallment}
+                      onChange={e => setLoanForm({ ...loanForm, monthlyInstallment: formatDot(e.target.value) })}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
+                    />
+                  </div>
               </div>
               <div>
                 <label className="block font-medium text-slate-700 mb-1">Keperluan Pinjaman</label>
