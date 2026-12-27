@@ -1503,17 +1503,17 @@ useEffect(() => {
           />
           )}
 
-          {activeTab === 'company_loans' && (
-            <CompanyLoansModule
-  loans={loans}
-  setLoans={setLoans}
-  canCreate={can('company_loans', 'create')}
-  canApprove={can('company_loans', 'approve')}
-  recordJournalEntry={recordJournalEntry}
-  showToast={showToast}
-  supabaseRest={supabaseRest}
-/>
-          )}
+           {activeTab === 'company_loans' && (
+          <CompanyLoansModule
+            loans={companyLoans}
+            setLoans={setCompanyLoans}
+            canCreate={can('company_loans', 'create')}
+            canApprove={can('company_loans', 'approve')}
+            recordJournalEntry={recordJournalEntry}
+            showToast={showToast}
+            supabaseRest={supabaseRest}
+          />
+        )}
 
           {activeTab === 'hr_loans' && (
             <EmployeeLoansModule
