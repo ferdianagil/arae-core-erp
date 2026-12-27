@@ -6952,7 +6952,7 @@ recordJournalEntry({
                       className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
                     />
                   </div>
-              </div>
+    
               <div>
                 <label className="block font-medium text-slate-700 mb-1">Keperluan Pinjaman</label>
                 <input required type="text" placeholder="Biaya darurat keluarga" value={loanForm.reason} onChange={e => setLoanForm({ ...loanForm, reason: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
