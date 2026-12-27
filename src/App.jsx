@@ -6963,7 +6963,6 @@ recordJournalEntry({
               </div>
             </form>
           </div>
-        </div>
       )}
     </div>
   );
