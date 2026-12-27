@@ -6147,7 +6147,7 @@ function InventoryModule({ inventory, setInventory, projects, setProjects, canCr
 // 6B. PINJAMAN & PENDANAAN PERUSAHAAN (SUNTIKAN OWNER, BANK, GADAI)
 // ============================================================================
 
-function CompanyLoansModule({ loans, setLoans, canCreate, canApprove, recordJournalEntry, showToast }) {
+function CompanyLoansModule({ loans, setLoans, canCreate, canApprove, recordJournalEntry, showToast, supabaseRest }) {
   const [showNewLoanModal, setShowNewLoanModal] = useState(false);
   const [payModalLoan, setPayModalLoan] = useState(null);
   const [payForm, setPayForm] = useState({ principalPaid: '', interestPaid: '', notes: '' });
@@ -6178,8 +6178,12 @@ function CompanyLoansModule({ loans, setLoans, canCreate, canApprove, recordJour
 
     return { totalFacility, totalPrincipalPaid, remainingPrincipal, totalInterestPaid, bySource };
   }, [loans]);
-
-  const handleCreateLoan = (e) => {
+const formatDot = (val) => {
+    const digits = String(val ?? '').replace(/\D/g, '');
+    return digits ? Number(digits).toLocaleString('id-ID') : '';
+  };
+  const parseDot = (val) => Number(String(val ?? '').replace(/\D/g, '')) || 0;
+  const handleCreateLoan = async (e) => {
     e.preventDefault();
     const amt = Number(loanForm.principalAmount) || 0;
     if (amt <= 0) return;
@@ -6209,6 +6213,29 @@ function CompanyLoansModule({ loans, setLoans, canCreate, canApprove, recordJour
     };
 
     setLoans(prev => [created, ...prev]);
+// Persist new loan to Supabase so it survives page refresh
+    if (supabaseRest) {
+      try {
+        await supabaseRest('company_loans', 'POST', {
+          id: created.id,
+          source_type: created.sourceType,
+          lender_name: created.lenderName,
+          purpose: created.purpose,
+          collateral: created.collateral,
+          disbursement_date: created.disbursementDate,
+          due_date: created.dueDate,
+          principal_amount: created.principalAmount,
+          paid_principal: created.paidPrincipal,
+          interest_rate_percent: created.interestRatePercent,
+          total_interest_paid: created.totalInterestPaid,
+          coa_code: created.coaCode,
+          status: created.status,
+          payments: created.payments
+        });
+      } catch (err) {
+        console.error('Supabase POST company_loans error:', err);
+      }
+    }
 
     // Auto Journal: Debit Bank BCA (1-1002), Credit Liability (2-2101 / 2-2102 / 2-2103)
     recordJournalEntry({
@@ -6227,11 +6254,11 @@ function CompanyLoansModule({ loans, setLoans, canCreate, canApprove, recordJour
     showToast(`Dana masuk sebesar ${formatIDR(amt)} (${created.sourceType}) berhasil dicatat & dijurnal ke Bank BCA!`);
   };
 
-  const handleRecordRepayment = (e) => {
+   const handleRecordRepayment = async (e) => {
     e.preventDefault();
     if (!payModalLoan) return;
-    const pPaid = Number(payForm.principalPaid) || 0;
-    const iPaid = Number(payForm.interestPaid) || 0;
+    const pPaid = parseDot(payForm.principalPaid);
+    const iPaid = parseDot(payForm.interestPaid);
     const totalOut = pPaid + iPaid;
     if (totalOut <= 0) return;
 
@@ -6244,18 +6271,38 @@ function CompanyLoansModule({ loans, setLoans, canCreate, canApprove, recordJour
 
     setLoans(prev => prev.map(l => {
       if (l.id !== payModalLoan.id) return l;
-      const nextPaidPrincipal = Math.min(l.principalAmount, l.paidPrincipal + pPaid);
+        const nextPaidPrincipal = Math.min(payModalLoan.principalAmount, payModalLoan.paidPrincipal + pPaid);
+    const nextTotalInterestPaid = payModalLoan.totalInterestPaid + iPaid;
+    const nextStatus = nextPaidPrincipal >= payModalLoan.principalAmount ? 'Paid Off' : 'Active';
+    const nextPayments = [
+      ...(payModalLoan.payments || []),
+      { id: `PAY-${Date.now()}`, date: today, principalPaid: pPaid, interestPaid: iPaid, notes: payForm.notes || 'Pembayaran angsuran' }
+    ];
+
+    setLoans(prev => prev.map(l => {
+      if (l.id !== payModalLoan.id) return l;
       return {
         ...l,
         paidPrincipal: nextPaidPrincipal,
-        totalInterestPaid: l.totalInterestPaid + iPaid,
-        status: nextPaidPrincipal >= l.principalAmount ? 'Paid Off' : 'Active',
-        payments: [
-          ...l.payments,
-          { id: `PAY-${Date.now()}`, date: today, principalPaid: pPaid, interestPaid: iPaid, notes: payForm.notes || 'Pembayaran angsuran' }
-        ]
+        totalInterestPaid: nextTotalInterestPaid,
+        status: nextStatus,
+        payments: nextPayments
       };
     }));
+
+    // Persist repayment to Supabase
+    if (supabaseRest) {
+      try {
+        await supabaseRest(`company_loans?id=eq.${encodeURIComponent(payModalLoan.id)}`, 'PATCH', {
+          paid_principal: nextPaidPrincipal,
+          total_interest_paid: nextTotalInterestPaid,
+          status: nextStatus,
+          payments: nextPayments
+        });
+      } catch (err) {
+        console.error('Supabase PATCH company_loans error:', err);
+      }
+    }
 
     const journalLines = [];
     if (pPaid > 0) {
@@ -6445,9 +6492,17 @@ function CompanyLoansModule({ loans, setLoans, canCreate, canApprove, recordJour
                     <option value="Gadai">Gadai Aset / BPKB (COA 2-2103)</option>
                   </select>
                 </div>
-                <div>
+               <div>
                   <label className="block font-medium text-slate-700 mb-1">Nominal Dana Masuk (Rp)</label>
-                  <input required type="number" placeholder="100000000" value={loanForm.principalAmount} onChange={e => setLoanForm({ ...loanForm, principalAmount: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                  <input
+                    required
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="100.000.000"
+                    value={loanForm.principalAmount}
+                    onChange={e => setLoanForm({ ...loanForm, principalAmount: formatDot(e.target.value) })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
+                  />
                 </div>
               </div>
               <div>
@@ -6490,14 +6545,28 @@ function CompanyLoansModule({ loans, setLoans, canCreate, canApprove, recordJour
                 <div className="font-bold text-slate-900">{payModalLoan.lenderName}</div>
                 <div className="text-slate-600">Sisa Pokok Pinjaman: <strong>{formatIDR(payModalLoan.principalAmount - payModalLoan.paidPrincipal)}</strong></div>
               </div>
-              <div>
-                <label className="block font-medium text-slate-700 mb-1">Pembayaran Pokok Pinjaman (Rp)</label>
-                <input required type="number" max={payModalLoan.principalAmount - payModalLoan.paidPrincipal} placeholder="10000000" value={payForm.principalPaid} onChange={e => setPayForm({ ...payForm, principalPaid: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
-              </div>
-              <div>
-                <label className="block font-medium text-slate-700 mb-1">Pembayaran Bunga / Sewa Modal (Rp)</label>
-                <input type="number" placeholder="0" value={payForm.interestPaid} onChange={e => setPayForm({ ...payForm, interestPaid: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
-              </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Pembayaran Pokok Pinjaman (Rp)</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="0"
+                    value={payForm.principalPaid}
+                    onChange={e => setPayForm({ ...payForm, principalPaid: formatDot(e.target.value) })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Pembayaran Bunga / Sewa Modal (Rp)</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="0"
+                    value={payForm.interestPaid}
+                    onChange={e => setPayForm({ ...payForm, interestPaid: formatDot(e.target.value) })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
+                  />
+                </div>
               <div>
                 <label className="block font-medium text-slate-700 mb-1">Catatan Pembayaran</label>
                 <input type="text" placeholder="Contoh: Angsuran bulanan via transfer BCA" value={payForm.notes} onChange={e => setPayForm({ ...payForm, notes: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
