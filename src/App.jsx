@@ -737,6 +737,28 @@ const [users, setUsers] = useState(() => {
             );
           }
         });
+   supabaseRest('employee_loans', 'GET', null, '?select=*&order=created_at.desc')
+        .then((data) => {
+          if (Array.isArray(data) && typeof setEmployeeLoans === 'function') {
+            setEmployeeLoans(
+              data.map((l) => ({
+                ...l,
+                id: l.id,
+                employeeName: l.employee_name || l.employeeName || '',
+                position: l.position || '',
+                department: l.department || '',
+                loanDate: l.loan_date || l.loanDate || '',
+                totalLoan: Number(l.total_loan ?? l.totalLoan ?? 0),
+                tenorMonths: Number(l.tenor_months ?? l.tenorMonths ?? 1),
+                monthlyInstallment: Number(l.monthly_installment ?? l.monthlyInstallment ?? 0),
+                paidInstallments: Number(l.paid_installments ?? l.paidInstallments ?? 0),
+                reason: l.reason || '',
+                status: l.status || 'Active',
+                history: Array.isArray(l.history) ? l.history : [],
+              }))
+            );
+          }
+        });
   }, [supabaseConfig?.url, supabaseConfig?.anonKey, authSession?.access_token]);
 
 
@@ -1560,15 +1582,16 @@ useEffect(() => {
         )}
 
           {activeTab === 'hr_loans' && (
-            <EmployeeLoansModule
-              loans={employeeLoans}
-              setLoans={setEmployeeLoans}
-              canCreate={can('hr_loans', 'create')}
-              canApprove={can('hr_loans', 'approve')}
-              recordJournalEntry={recordJournalEntry}
-              showToast={showToast}
-            />
-          )}
+        <EmployeeLoansModule
+          loans={employeeLoans}
+          setLoans={setEmployeeLoans}
+          canCreate={can('hr_loans', 'create')}
+          canApprove={can('hr_loans', 'approve')}
+          recordJournalEntry={recordJournalEntry}
+          showToast={showToast}
+          supabaseRest={supabaseRest}
+        />
+      )}
 
           {activeTab === 'accounting' && (
             <AccountingModule
@@ -6259,35 +6282,53 @@ function CompanyLoansModule({ loans, setLoans, canCreate, canApprove, recordJour
       payments: []
     };
 
+    setLoans(prev => [created, ...prev]);const handleCreateLoan = async (e) => {
+    e.preventDefault();
+    const total = parseDot(loanForm.totalLoan);
+    const tenor = Number(loanForm.tenorMonths) || 1;
+    const monthly = Math.round(total / tenor);
+    const today = new Date().toISOString().split('T')[0];
+
+    const created = {
+      id: `KSB-2026-00${loans.length + 1}`,
+      employeeName: loanForm.employeeName,
+      position: loanForm.position,
+      department: loanForm.department,
+      loanDate: today,
+      totalLoan: total,
+      tenorMonths: tenor,
+      monthlyInstallment: monthly,
+      paidInstallments: 0,
+      reason: loanForm.reason,
+      status: 'Active',
+      history: []
+    };
+
     setLoans(prev => [created, ...prev]);
-// Persist new loan to Supabase so it survives page refresh
+
+    // Persist new kasbon to Supabase
     if (supabaseRest) {
       try {
-        await supabaseRest('company_loans', 'POST', {
+        await supabaseRest('employee_loans', 'POST', {
           id: created.id,
-          source_type: created.sourceType,
-          lender_name: created.lenderName,
-          purpose: created.purpose,
-          collateral: created.collateral,
-          disbursement_date: created.disbursementDate,
-          due_date: created.dueDate,
-          principal_amount: created.principalAmount,
-          paid_principal: created.paidPrincipal,
-          interest_rate_percent: created.interestRatePercent,
-          total_interest_paid: created.totalInterestPaid,
-          coa_code: created.coaCode,
+          employee_name: created.employeeName,
+          position: created.position,
+          department: created.department,
+          loan_date: created.loanDate,
+          total_loan: created.totalLoan,
+          tenor_months: created.tenorMonths,
+          monthly_installment: created.monthlyInstallment,
+          paid_installments: created.paidInstallments,
+          reason: created.reason,
           status: created.status,
-          payments: created.payments
+          history: created.history,
         });
       } catch (err) {
-        console.error('Supabase POST company_loans error:', err);
-        showToast(`Gagal simpan pinjaman ke Supabase: ${err.message || err}`);
+        console.error('Supabase POST employee_loans error:', err);
+        showToast(`Gagal simpan kasbon ke Supabase: ${err.message || err}`);
       }
-    } else {
-      showToast('Peringatan: supabaseRest tidak terhubung ke Pinjaman Perusahaan.');
     }
 
-    // Auto Journal: Debit Bank BCA (1-1002), Credit Liability (2-2101 / 2-2102 / 2-2103)
     recordJournalEntry({
       date: created.disbursementDate,
       ref: created.id,
@@ -6635,7 +6676,7 @@ function CompanyLoansModule({ loans, setLoans, canCreate, canApprove, recordJour
 // 7. KASBON / HUTANG KARYAWAN MODULE (DILENGKAPI RINGKASAN KASBON)
 // ============================================================================
 
-function EmployeeLoansModule({ loans, setLoans, canCreate, canApprove, recordJournalEntry, showToast }) {
+function EmployeeLoansModule({ loans, setLoans, canCreate, canApprove, recordJournalEntry, showToast, supabaseRest }) {
   const [showLoanModal, setShowLoanModal] = useState(false);
   const [loanForm, setLoanForm] = useState({
     employeeName: '',
@@ -6695,24 +6736,40 @@ function EmployeeLoansModule({ loans, setLoans, canCreate, canApprove, recordJou
     showToast(`Kasbon ${created.employeeName} sebesar ${formatIDR(total)} berhasil dicatat & dijurnal.`);
   };
 
-  const handleRecordPayrollDeduction = (loan) => {
+  const handleRecordPayrollDeduction = async (loan) => {
     if (!canApprove || loan.status === 'Paid Off') return;
     const nextPaidCount = loan.paidInstallments + 1;
     const isFinished = nextPaidCount >= loan.tenorMonths;
     const today = new Date().toISOString().split('T')[0];
+    const nextStatus = isFinished ? 'Paid Off' : 'Active';
+    const nextHistory = [
+      ...(loan.history || []),
+      { period: `Cicilan ke-${nextPaidCount}`, date: today, amount: loan.monthlyInstallment, method: 'Potong Gaji Bulanan' }
+    ];
 
     setLoans(prev => prev.map(l => {
       if (l.id !== loan.id) return l;
       return {
         ...l,
         paidInstallments: nextPaidCount,
-        status: isFinished ? 'Paid Off' : 'Active',
-        history: [
-          ...l.history,
-          { period: `Cicilan ke-${nextPaidCount}`, date: today, amount: l.monthlyInstallment, method: 'Potong Gaji Bulanan' }
-        ]
+        status: nextStatus,
+        history: nextHistory
       };
     }));
+
+    // Persist payroll deduction update to Supabase
+    if (supabaseRest) {
+      try {
+        await supabaseRest(`employee_loans?id=eq.${encodeURIComponent(loan.id)}`, 'PATCH', {
+          paid_installments: nextPaidCount,
+          status: nextStatus,
+          history: nextHistory,
+        });
+      } catch (err) {
+        console.error('Supabase PATCH employee_loans error:', err);
+        showToast(`Gagal update cicilan kasbon: ${err.message || err}`);
+      }
+    }
 
     recordJournalEntry({
       date: today,
@@ -6851,10 +6908,18 @@ function EmployeeLoansModule({ loans, setLoans, canCreate, canApprove, recordJou
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-medium text-slate-700 mb-1">Nominal Pinjaman (Rp)</label>
-                  <input required type="number" placeholder="6000000" value={loanForm.totalLoan} onChange={e => setLoanForm({ ...loanForm, totalLoan: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
-                </div>
+                 <div>
+                      <label className="block font-medium text-slate-700 mb-1">Nominal Pinjaman (Rp)</label>
+                      <input
+                        required
+                        type="text"
+                        inputMode="numeric"
+                        placeholder="6.000.000"
+                        value={loanForm.totalLoan}
+                        onChange={e => setLoanForm({ ...loanForm, totalLoan: formatDot(e.target.value) })}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
+                      />
+                    </div>
                 <div>
                   <label className="block font-medium text-slate-700 mb-1">Tenor Cicilan (Bulan)</label>
                   <input required type="number" min="1" max="24" value={loanForm.tenorMonths} onChange={e => setLoanForm({ ...loanForm, tenorMonths: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
