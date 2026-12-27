@@ -6689,7 +6689,8 @@ function EmployeeLoansModule({ loans, setLoans, canCreate, canApprove, recordJou
     const total = parseDot(loanForm.totalLoan);
     const tenor = Number(loanForm.tenorMonths) || 1;
     const customMonthly = parseDot(loanForm.monthlyInstallment);
-    const monthly = customMonthly > 0 ? customMonthly : Math.round(total / tenor);
+    const rawMonthly = customMonthly > 0 ? customMonthly : Math.round(total / tenor);
+    const monthly = total > 0 ? Math.min(rawMonthly, total) : 0;
     const today = new Date().toISOString().split('T')[0];
 
     const created = {
@@ -6748,24 +6749,23 @@ recordJournalEntry({
     showToast(`Kasbon ${created.employeeName} sebesar ${formatIDR(total)} berhasil dicatat & dijurnal.`);
   };
 
-  const handleRecordPayrollDeduction = async (loan) => {
-    if (!canApprove) return;
-    const total = Number(loan.totalLoan) || 0;
-    const monthly = Number(loan.monthlyInstallment) || 0;
-    const currentPaidCount = Number(loan.paidInstallments) || 0;
-    const currentPaid = currentPaidCount * monthly;
-    const remainingBefore = Math.max(0, total - currentPaid);
-    if (remainingBefore <= 0) return;
+const handleRecordPayrollDeduction = async (loan) => {
+    const totalLoan = Number(loan.totalLoan) || 0;
+    const monthlyInstallment = Number(loan.monthlyInstallment) || 0;
+    const paidInstallments = Number(loan.paidInstallments) || 0;
+    const paidSoFar = Math.min(totalLoan, paidInstallments * monthlyInstallment);
+    const remaining = Math.max(0, totalLoan - paidSoFar);
+    if (!canApprove || remaining <= 0) return;
 
-    const payAmount = Math.min(monthly, remainingBefore);
-    const nextPaidCount = currentPaidCount + 1;
-    const nextRemaining = Math.max(0, remainingBefore - payAmount);
+    const deductionAmount = Math.min(monthlyInstallment || remaining, remaining);
+    const nextPaidCount = paidInstallments + 1;
+    const nextRemaining = Math.max(0, remaining - deductionAmount);
     const isFinished = nextRemaining <= 0;
-    const today = new Date().toISOString().split('T')[0];
     const nextStatus = isFinished ? 'Paid Off' : 'Active';
+    const today = new Date().toISOString().split('T')[0];
     const nextHistory = [
       ...(loan.history || []),
-      { period: `Cicilan ke-${nextPaidCount}`, date: today, amount: payAmount, method: 'Potong Gaji Bulanan' }
+      { period: `Cicilan ke-${nextPaidCount}`, date: today, amount: deductionAmount, method: 'Potong Gaji Bulanan' }
     ];
 
     // Persist payroll deduction update to Supabase
@@ -6844,17 +6844,22 @@ recordJournalEntry({
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {loans.map(loan => {
-          const paidAmt = loan.paidInstallments * loan.monthlyInstallment;
-          const remainingAmt = Math.max(0, loan.totalLoan - paidAmt);
+          const totalLoan = Number(loan.totalLoan) || 0;
+          const monthlyInstallment = Number(loan.monthlyInstallment) || 0;
+          const paidInstallments = Number(loan.paidInstallments) || 0;
+          const paidAmt = Math.min(totalLoan, paidInstallments * monthlyInstallment);
+          const remainingAmt = Math.max(0, totalLoan - paidAmt);
+          const isPaidOff = remainingAmt <= 0;
+          const nextDeductionAmount = Math.min(monthlyInstallment || remainingAmt, remainingAmt);
           return (
             <div key={loan.id} className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between space-y-4">
               <div>
                 <div className="flex items-center justify-between text-xs mb-2">
                   <span className="font-mono text-slate-500">{loan.id}</span>
                   <span className={`px-2.5 py-0.5 rounded-full font-semibold ${
-                    loan.status === 'Paid Off' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'
+                    isPaidOff ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'
                   }`}>
-                    {loan.status === 'Paid Off' ? 'Lunas' : `Cicilan ${loan.paidInstallments}/${loan.tenorMonths}`}
+                    {isPaidOff ? 'Lunas' : `Cicilan ${paidInstallments}/${loan.tenorMonths}`}
                   </span>
                 </div>
                 <h4 className="font-bold text-base text-slate-900">{loan.employeeName}</h4>
@@ -6877,12 +6882,12 @@ recordJournalEntry({
                 </div>
               </div>
 
-              {loan.status !== 'Paid Off' && canApprove && (
+              {!isPaidOff && canApprove && (
                 <button
                   onClick={() => handleRecordPayrollDeduction(loan)}
                   className="w-full py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition"
                 >
-                  Catat Potong Gaji Bulan Ini ({formatIDR(loan.monthlyInstallment)})
+                  Catat Potong Gaji Bulan Ini ({formatIDR(nextDeductionAmount)})
                 </button>
               )}
             </div>
