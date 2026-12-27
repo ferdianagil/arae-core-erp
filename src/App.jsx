@@ -693,6 +693,27 @@ const [users, setUsers] = useState(() => {
             });
           }
         });
+   supabaseRest('spk_vendors', 'GET', null, '?select=*&order=created_at.desc')
+        .then((data) => {
+          if (Array.isArray(data) && typeof setSpks === 'function') {
+            setSpks(
+              data.map((s) => ({
+                ...s,
+                id: s.id,
+                vendorName: s.vendorName || s.vendor_name || '',
+                projectId: s.projectId || s.project_id || '',
+                projectName: s.projectName || s.project_name || '',
+                picVendor: s.picVendor || s.pic_vendor || s.pic_name || '',
+                startDate: s.startDate || s.start_date || '',
+                endDate: s.endDate || s.end_date || '',
+                retentionPercent: Number(s.retentionPercent ?? s.retention_percent ?? 0),
+                contractValue: Number(s.contractValue ?? s.contract_value ?? s.total_value ?? 0),
+                totalValue: Number(s.totalValue ?? s.total_value ?? s.contract_value ?? 0),
+                terms: Array.isArray(s.terms) ? s.terms : (Array.isArray(s.termins) ? s.termins : []),
+              }))
+            );
+          }
+        });
       supabaseRest('company_loans', 'GET', null, '?select=*&order=created_at.desc')
         .then((data) => {
           if (Array.isArray(data) && typeof setCompanyLoans === 'function') {
