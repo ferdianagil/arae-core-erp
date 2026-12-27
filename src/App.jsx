@@ -716,6 +716,7 @@ const [users, setUsers] = useState(() => {
             );
           }
         });
+       }
     }
   }, [supabaseConfig?.url, supabaseConfig?.anonKey, authSession?.access_token]);
 
