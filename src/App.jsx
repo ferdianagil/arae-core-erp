@@ -6306,26 +6306,28 @@ function CompanyLoansModule({ loans, setLoans, canCreate, canApprove, recordJour
 
     setLoans(prev => [created, ...prev]);
 
-    // Persist new kasbon to Supabase
+   // Persist new company loan to Supabase
     if (supabaseRest) {
       try {
-        await supabaseRest('employee_loans', 'POST', {
+        await supabaseRest('company_loans', 'POST', {
           id: created.id,
-          employee_name: created.employeeName,
-          position: created.position,
-          department: created.department,
-          loan_date: created.loanDate,
-          total_loan: created.totalLoan,
-          tenor_months: created.tenorMonths,
-          monthly_installment: created.monthlyInstallment,
-          paid_installments: created.paidInstallments,
-          reason: created.reason,
+          source_type: created.sourceType,
+          lender_name: created.lenderName,
+          purpose: created.purpose,
+          collateral: created.collateral,
+          disbursement_date: created.disbursementDate,
+          due_date: created.dueDate,
+          principal_amount: created.principalAmount,
+          paid_principal: created.paidPrincipal,
+          interest_rate_percent: created.interestRatePercent,
+          total_interest_paid: created.totalInterestPaid,
+          coa_code: created.coaCode,
           status: created.status,
-          history: created.history,
+          payments: created.payments,
         });
       } catch (err) {
-        console.error('Supabase POST employee_loans error:', err);
-        showToast(`Gagal simpan kasbon ke Supabase: ${err.message || err}`);
+        console.error('Supabase POST company_loans error:', err);
+        showToast(`Gagal simpan pinjaman ke Supabase: ${err.message || err}`);
       }
     }
 
