@@ -7597,8 +7597,16 @@ function FinancialReportsModule({ coa = [], journals = [] }) {
       .reduce((s, c) => s + c.balance, 0);
 
     const receivablesBalance = enrichedCoa
-      .filter(c => c.code && (c.code.startsWith('1-11') || c.code.startsWith('1-12')))
+      .filter(c => c.code === '1-1101' || c.code === '1-1102')
       .reduce((s, c) => s + c.balance, 0);
+
+    const inventoriesBalance = enrichedCoa
+      .filter(c => c.code === '1-1201')
+      .reduce((s, c) => s + c.balance, 0);
+
+    const fixedAssetsNet = enrichedCoa
+      .filter(c => c.code && c.code.startsWith('1-20'))
+      .reduce((s, c) => s + (c.normalBalance === 'Kredit' ? -c.balance : c.balance), 0);
 
     const payablesBalance = totalLiabilities;
 
@@ -7610,7 +7618,8 @@ function FinancialReportsModule({ coa = [], journals = [] }) {
       assets, totalAssets,
       liabilities, totalLiabilities,
       equities, totalEquityBase, totalEquityWithCurrentEarnings,
-      cashEnding, receivablesBalance, payablesBalance
+      cashEnding, receivablesBalance, inventoriesBalance, fixedAssetsNet, payablesBalance,
+      enrichedCoa
     };
   }, [coa, filteredJournals]);
 
@@ -7636,64 +7645,15 @@ function FinancialReportsModule({ coa = [], journals = [] }) {
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={periodMode}
-            onChange={e => setPeriodMode(e.target.value)}
-            className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-medium bg-white"
-          >
-            <option value="all">Semua Periode</option>
-            <option value="month">Bulanan</option>
-            <option value="quarter">Kuartalan</option>
-            <option value="year">Tahunan</option>
-          </select>
-
-          {periodMode !== 'all' && (
-            <select
-              value={selectedYear}
-              onChange={e => setSelectedYear(e.target.value)}
-              className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-medium bg-white"
-            >
-              <option value="2025">2025</option>
-              <option value="2026">2026</option>
-              <option value="2027">2027</option>
-            </select>
-          )}
-
-          {periodMode === 'month' && (
-            <select
-              value={selectedMonth}
-              onChange={e => setSelectedMonth(e.target.value)}
-              className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-medium bg-white"
-            >
-              {['01','02','03','04','05','06','07','08','09','10','11','12'].map((m, i) => (
-                <option key={m} value={m}>{['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'][i]}</option>
-              ))}
-            </select>
-          )}
-
-          {periodMode === 'quarter' && (
-            <select
-              value={selectedQuarter}
-              onChange={e => setSelectedQuarter(e.target.value)}
-              className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-medium bg-white"
-            >
-              <option value="1">Q1 (Jan–Mar)</option>
-              <option value="2">Q2 (Apr–Jun)</option>
-              <option value="3">Q3 (Jul–Sep)</option>
-              <option value="4">Q4 (Okt–Des)</option>
-            </select>
-          )}
-
-          <button
-            onClick={() => window.print()}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold"
-          >
-            <Printer className="w-4 h-4" />
-            <span>Cetak Laporan</span>
-          </button>
-        </div>
+        <button
+          onClick={() => window.print()}
+          className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold"
+        >
+          <Printer className="w-4 h-4" />
+          <span>Cetak Laporan</span>
+        </button>
       </div>
+      
 
       {/* 1. LAPORAN LABA RUGI */}
       {reportType === 'pnl' && (
@@ -7891,21 +7851,64 @@ function FinancialReportsModule({ coa = [], journals = [] }) {
             </h4>
             <div className="grid grid-cols-1 md:grid-cols-2 border border-slate-300 divide-y md:divide-y-0 md:divide-x divide-slate-300">
               <div className="divide-y divide-slate-200">
-                <div className="flex justify-between px-3 py-2"><span>1. Kas dan Setara Kas</span><span className="font-mono font-semibold">{formatIDR(coa.filter(c => c.subCategory === 'Kas & Setara Kas').reduce((s, c) => s + c.balance, 0))}</span></div>
-                <div className="flex justify-between px-3 py-2"><span>2. Piutang Usaha (Termin Proyek)</span><span className="font-mono font-semibold">{formatIDR(coa.find(c => c.code === '1-1201')?.balance || 0)}</span></div>
-                <div className="flex justify-between px-3 py-2"><span>3. Piutang Lain-lain (Kasbon Karyawan)</span><span className="font-mono font-semibold">{formatIDR(coa.find(c => c.code === '1-1202')?.balance || 0)}</span></div>
-                <div className="flex justify-between px-3 py-2"><span>4. Persediaan Material Gudang</span><span className="font-mono font-semibold">{formatIDR(coa.find(c => c.code === '1-1301')?.balance || 0)}</span></div>
-                <div className="flex justify-between px-3 py-2"><span>5. Aset Tetap Bersih (Setelah Penyusutan)</span><span className="font-mono font-semibold">{formatIDR((coa.find(c => c.code === '1-2101')?.balance || 0) - (coa.find(c => c.code === '1-2109')?.balance || 0))}</span></div>
-                <div className="flex justify-between px-3 py-2.5 bg-slate-100 font-bold"><span>JUMLAH AKTIVA (1 s.d. 5)</span><span className="font-mono">{formatIDR(financials.totalAssets)}</span></div>
+                <div className="flex justify-between px-3 py-2">
+                  <span>1. Kas dan Setara Kas</span>
+                  <span className="font-mono font-semibold">{formatIDR(financials.cashEnding)}</span>
+                </div>
+                <div className="flex justify-between px-3 py-2">
+                  <span>2. Piutang Usaha (Termin Proyek)</span>
+                  <span className="font-mono font-semibold">{formatIDR(financials.enrichedCoa.find(c => c.code === '1-1101')?.balance || 0)}</span>
+                </div>
+                <div className="flex justify-between px-3 py-2">
+                  <span>3. Piutang Lain-lain (Kasbon Karyawan)</span>
+                  <span className="font-mono font-semibold">{formatIDR(financials.enrichedCoa.find(c => c.code === '1-1102')?.balance || 0)}</span>
+                </div>
+                <div className="flex justify-between px-3 py-2">
+                  <span>4. Persediaan Material Gudang</span>
+                  <span className="font-mono font-semibold">{formatIDR(financials.inventoriesBalance)}</span>
+                </div>
+                <div className="flex justify-between px-3 py-2">
+                  <span>5. Aset Tetap Bersih (Setelah Penyusutan)</span>
+                  <span className="font-mono font-semibold">{formatIDR(financials.fixedAssetsNet)}</span>
+                </div>
+                <div className="flex justify-between px-3 py-2.5 bg-slate-100 font-bold">
+                  <span>JUMLAH AKTIVA (1 s.d. 5)</span>
+                  <span className="font-mono">{formatIDR(financials.totalAssets)}</span>
+                </div>
               </div>
 
               <div className="divide-y divide-slate-200">
-                <div className="flex justify-between px-3 py-2"><span>6. Hutang Usaha Vendor / Supplier</span><span className="font-mono font-semibold">{formatIDR(coa.find(c => c.code === '2-1101')?.balance || 0)}</span></div>
-                <div className="flex justify-between px-3 py-2"><span>7. Hutang Pajak (PPN & PPh)</span><span className="font-mono font-semibold">{formatIDR(coa.find(c => c.code === '2-1301')?.balance || 0)}</span></div>
-                <div className="flex justify-between px-3 py-2"><span>8. Pendapatan Diterima Dimuka (DP)</span><span className="font-mono font-semibold">{formatIDR(coa.find(c => c.code === '2-1201')?.balance || 0)}</span></div>
-                <div className="flex justify-between px-3 py-2"><span>9. Modal Saham Disetor</span><span className="font-mono font-semibold">{formatIDR(coa.find(c => c.code === '3-1001')?.balance || 0)}</span></div>
-                <div className="flex justify-between px-3 py-2"><span>10. Laba Ditahan & Laba Tahun Berjalan</span><span className="font-mono font-semibold">{formatIDR((coa.find(c => c.code === '3-2001')?.balance || 0) + financials.netProfitBeforeTax)}</span></div>
-                <div className="flex justify-between px-3 py-2.5 bg-slate-100 font-bold"><span>JUMLAH KEWAJIBAN & EKUITAS (6 s.d. 10)</span><span className="font-mono">{formatIDR(financials.totalLiabilities + financials.totalEquityWithCurrentEarnings)}</span></div>
+                <div className="flex justify-between px-3 py-2">
+                  <span>6. Hutang Usaha Vendor / Supplier</span>
+                  <span className="font-mono font-semibold">{formatIDR(financials.enrichedCoa.find(c => c.code === '2-1001')?.balance || 0)}</span>
+                </div>
+                <div className="flex justify-between px-3 py-2">
+                  <span>7. Hutang Pajak (PPN & PPh)</span>
+                  <span className="font-mono font-semibold">{formatIDR(
+                    (financials.enrichedCoa.find(c => c.code === '2-1101')?.balance || 0) +
+                    (financials.enrichedCoa.find(c => c.code === '2-1102')?.balance || 0)
+                  )}</span>
+                </div>
+                <div className="flex justify-between px-3 py-2">
+                  <span>8. Pendapatan Diterima Dimuka (DP)</span>
+                  <span className="font-mono font-semibold">{formatIDR(financials.enrichedCoa.find(c => c.code === '2-1002')?.balance || 0)}</span>
+                </div>
+                <div className="flex justify-between px-3 py-2">
+                  <span>9. Modal Saham Disetor</span>
+                  <span className="font-mono font-semibold">{formatIDR(financials.enrichedCoa.find(c => c.code === '3-1001')?.balance || 0)}</span>
+                </div>
+                <div className="flex justify-between px-3 py-2">
+                  <span>10. Laba Ditahan & Laba Tahun Berjalan</span>
+                  <span className="font-mono font-semibold">{formatIDR(
+                    (financials.enrichedCoa.find(c => c.code === '3-2001')?.balance || 0) +
+                    (financials.enrichedCoa.find(c => c.code === '3-3001')?.balance || 0) +
+                    financials.netProfitBeforeTax
+                  )}</span>
+                </div>
+                <div className="flex justify-between px-3 py-2.5 bg-slate-100 font-bold">
+                  <span>JUMLAH KEWAJIBAN & EKUITAS (6 s.d. 10)</span>
+                  <span className="font-mono">{formatIDR(financials.totalLiabilities + financials.totalEquityWithCurrentEarnings)}</span>
+                </div>
               </div>
             </div>
           </div>
