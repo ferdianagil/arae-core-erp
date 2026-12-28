@@ -5372,7 +5372,7 @@ const handleDeleteWallet = async (e, wallet) => {
 // 5. PURCHASE ORDER (PO) VENDOR DENGAN PELACAKAN PEMBAYARAN TERMIN
 // ============================================================================
 
-  function PurchaseOrderModule({
+ function PurchaseOrderModule({
   purchaseOrders,
   setPurchaseOrders,
   projects,
@@ -5461,7 +5461,7 @@ const handleDeleteWallet = async (e, wallet) => {
     if (!poObj?.id) return;
     if (!window.confirm(`Hapus Purchase Order ${poObj.id}${poObj.vendor ? ` (${poObj.vendor})` : ''}?`)) return;
     
-   const matchingJournals = (journals || []).filter(j =>
+     const matchingJournals = (journals || []).filter(j =>
       j.ref === poObj.id || (j.description || '').includes(poObj.id)
     );
     setPurchaseOrders(prev => prev.filter(p => p.id !== poObj.id));
@@ -5478,7 +5478,6 @@ const handleDeleteWallet = async (e, wallet) => {
             await supabaseRest('journal_entries', 'DELETE', null, `?id=eq.${encodeURIComponent(j.id)}`);
           }
         }
-        await supabaseRest('journal_entries', 'DELETE', null, `?ref=eq.${encodeURIComponent(poObj.id)}`);
       } catch (err) {
         console.error('Supabase DELETE PO error:', err);
       }
