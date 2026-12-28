@@ -1484,6 +1484,8 @@ useEffect(() => {
             <ProjectsModule
               projects={projects}
               setProjects={setProjects}
+              spks={spks}
+              journalEntries={journalEntries}
               clients={clients}
               canCreate={can('projects', 'create')}
               canEdit={can('projects', 'edit')}
@@ -2349,9 +2351,10 @@ function ClientsModule({ clients, setClients, projects, syncClientToSupabase, ca
 // 2. PROYEK & RAB VS REALISASI BIAYA MODULE (DILENGKAPI EDIT & HAPUS PROJECT)
 // ============================================================================
 
-function ProjectsModule({ projects, setProjects, clients, users = [], canCreate, canEdit, canDelete, showToast, supabaseRest }) {
+function ProjectsModule({ projects, setProjects, clients, users = [], spks = [], journalEntries = [], canCreate, canEdit, canDelete, showToast, supabaseRest }) {
   const [selectedProjectId, setSelectedProjectId] = useState(projects[0]?.id);
   const [showNewModal, setShowNewModal] = useState(false);
+  const [expandedCatIdx, setExpandedCatIdx] = useState(null);
   const [editingProject, setEditingProject] = useState(null);
   const [deleteConfirmProjectId, setDeleteConfirmProjectId] = useState(null);
   const formatDot = (val) => {
@@ -2369,6 +2372,51 @@ const parseDot = (val) => String(val ?? '').replace(/\D/g, '');
 
   const selectedProject = projects.find(p => p.id === selectedProjectId) || projects[0];
 
+  const getProjectTransactions = (project) => {
+    if (!project) return [];
+    const items = [];
+
+    // Paid SPK Vendor termins for this project
+    (spks || [])
+      .filter(s => s.projectId === project.id || s.project_id === project.id)
+      .forEach(s => {
+        (s.terms || []).forEach(t => {
+          if (t.status === 'Paid') {
+            items.push({
+              date: t.paidDate || '-',
+              ref: `${s.id} (${t.id})`,
+              desc: `${t.label} — ${s.vendorName || s.vendor_name || 'Vendor'}`,
+              source: 'SPK Vendor',
+              categoryHint: 'Jasa Tukang & Sipil',
+              amount: Number(t.amount) || 0,
+            });
+          }
+        });
+      });
+
+    // Any other journal entries mentioning this project's ID (optional PO/Petty Cash)
+    (journalEntries || [])
+      .filter(j => {
+        const text = `${j.ref || ''} ${j.description || ''}`;
+        return text.includes(project.id) && !(j.source || '').includes('SPK') && !(j.source || '').includes('Invoice');
+      })
+      .forEach(j => {
+        const debitTotal = (j.lines || []).reduce((sum, l) => sum + (Number(l.debit) || 0), 0);
+        if (debitTotal > 0) {
+          items.push({
+            date: j.date || '-',
+            ref: j.ref || '-',
+            desc: j.description || '-',
+            source: j.source || 'Jurnal',
+            categoryHint: 'Material Utama',
+            amount: debitTotal,
+          });
+        }
+      });
+
+    return items.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  };
+  
   const handleSelectClientForNew = (cId) => {
     const found = clients.find(c => c.id === cId);
     if (found) {
@@ -2378,6 +2426,7 @@ const parseDot = (val) => String(val ?? '').replace(/\D/g, '');
     }
   };
 
+  
   const toDbProject = (p) => ({
     id: p.id,
     client_id: p.clientId || null,
@@ -2629,29 +2678,77 @@ const parseDot = (val) => String(val ?? '').replace(/\D/g, '');
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {(selectedProject?.rabCategories || selectedProject?.rab_categories || []).map((cat, idx) => {
-                  const diff = cat.rab - cat.actual;
-                  const pct = cat.rab > 0 ? ((cat.actual / cat.rab) * 100).toFixed(1) : 0;
-                  const isOver = diff < 0;
-                  return (
-                    <tr key={idx} className="hover:bg-slate-50/80">
-                      <td className="px-5 py-3.5 font-medium text-slate-900">{cat.category}</td>
-                      <td className="px-5 py-3.5 text-right font-mono text-slate-700">{formatIDR(cat.rab)}</td>
-                      <td className="px-5 py-3.5 text-right font-mono font-semibold text-slate-900">{formatIDR(cat.actual)}</td>
-                      <td className={`px-5 py-3.5 text-right font-mono font-semibold ${isOver ? 'text-rose-600' : 'text-emerald-600'}`}>
-                        {isOver ? `-${formatIDR(Math.abs(diff))}` : formatIDR(diff)}
-                      </td>
-                      <td className="px-5 py-3.5 text-center text-xs font-semibold">{pct}%</td>
-                      <td className="px-5 py-3.5 text-center">
-                        <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
-                          isOver ? 'bg-rose-100 text-rose-700' : pct > 85 ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'
-                        }`}>
-                          {isOver ? 'Over Budget' : pct > 85 ? 'Mendekati Limit' : 'Aman'}
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
+                {{(selectedProject?.rabCategories || selectedProject?.rab_categories || []).map((cat, idx) => {
+                        const rabList = selectedProject?.rabCategories || selectedProject?.rab_categories || [];
+                        const diff = cat.rab - cat.actual;
+                        const pct = cat.rab > 0 ? ((cat.actual / cat.rab) * 100).toFixed(1) : 0;
+                        const isOver = diff < 0;
+                        const isExpanded = expandedCatIdx === idx;
+                        const allTx = getProjectTransactions(selectedProject);
+                        const catTx = rabList.length <= 1
+                          ? allTx
+                          : allTx.filter(tx => (cat.category || '').toLowerCase().includes((tx.categoryHint || '').toLowerCase().split(' ')[0]));
+                        return (
+                          <React.Fragment key={idx}>
+                            <tr
+                              onClick={() => setExpandedCatIdx(isExpanded ? null : idx)}
+                              className="cursor-pointer hover:bg-amber-50/60 transition-colors"
+                            >
+                              <td className="px-5 py-3.5 font-medium text-slate-900">
+                                <span className="inline-block w-4 text-slate-400 mr-1">{isExpanded ? '▾' : '▸'}</span>
+                                {cat.category}
+                                {catTx.length > 0 && (
+                                  <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold">
+                                    {catTx.length} transaksi
+                                  </span>
+                                )}
+                              </td>
+                              <td className="px-5 py-3.5 text-right font-mono text-slate-700">{formatIDR(cat.rab)}</td>
+                              <td className="px-5 py-3.5 text-right font-mono font-semibold text-slate-900">{formatIDR(cat.actual)}</td>
+                              <td className={`px-5 py-3.5 text-right font-mono font-semibold ${isOver ? 'text-rose-600' : 'text-emerald-600'}`}>
+                                {isOver ? `-${formatIDR(Math.abs(diff))}` : formatIDR(diff)}
+                              </td>
+                              <td className="px-5 py-3.5 text-center text-xs font-semibold">{pct}%</td>
+                              <td className="px-5 py-3.5 text-center">
+                                <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
+                                  isOver ? 'bg-rose-100 text-rose-700' : pct > 85 ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'
+                                }`}>
+                                  {isOver ? 'Over Budget' : pct > 85 ? 'Mendekati Limit' : 'Aman'}
+                                </span>
+                              </td>
+                            </tr>
+                            {isExpanded && (
+                              <tr className="bg-slate-50/80">
+                                <td colSpan={6} className="px-6 py-3">
+                                  {catTx.length === 0 ? (
+                                    <p className="text-xs text-slate-500 italic">Belum ada rincian transaksi realisasi untuk kategori ini.</p>
+                                  ) : (
+                                    <div className="space-y-1.5">
+                                      <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wide mb-1">
+                                        Rincian Realisasi — {cat.category}
+                                      </div>
+                                      {catTx.map((tx, tIdx) => (
+                                        <div
+                                          key={tIdx}
+                                          className="flex flex-wrap items-center justify-between gap-2 text-xs bg-white border border-slate-200 rounded-lg px-3 py-2"
+                                        >
+                                          <div className="flex items-center gap-2">
+                                            <span className="font-mono text-[11px] text-slate-500">{tx.date}</span>
+                                            <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">{tx.source}</span>
+                                            <span className="font-medium text-slate-800">{tx.desc}</span>
+                                            <span className="text-[11px] text-slate-400 font-mono">({tx.ref})</span>
+                                          </div>
+                                          <span className="font-mono font-bold text-slate-900">{formatIDR(tx.amount)}</span>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+                                </td>
+                              </tr>
+                            )}
+                          </React.Fragment>
+                        );
+                      })}
               </tbody>
               <tfoot className="bg-slate-900 text-white font-semibold">
                 {(() => {
