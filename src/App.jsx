@@ -4083,7 +4083,7 @@ const totalTermsAmount = finalTerms.reduce((s, t) => s + (Number(t.amount) || 0)
       description: `Pembayaran ${term.label} - ${spk.vendorName} (${selectedBank.name})`,
       source: 'SPK Vendor Module',
       lines: [
-        { accountCode: '5-1003', accountName: 'HPP - Upah Tukang & Subkontraktor SPK / MEP', debit: term.amount, credit: 0 },
+        { accountCode: '5-1002', accountName: 'HPP - Upah Tukang & Subkontraktor SPK / MEP', debit: term.amount, credit: 0 },
         { accountCode: selectedBank.code, accountName: selectedBank.name, debit: 0, credit: term.amount }
       ]
     });
