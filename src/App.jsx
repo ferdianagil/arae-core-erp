@@ -1509,12 +1509,13 @@ useEffect(() => {
           />
         )}
 
-          {activeTab === 'spk' && (
-            <SpkVendorModule
-              spks={spks}
-              setSpks={setSpks}
-              projects={projects}
-              setProjects={setProjects}
+         {activeTab === 'spk' && (
+          <SpkVendorModule
+            spks={spks}
+            setSpks={setSpks}
+            projects={projects}
+            setProjects={setProjects}
+            coa={coa}
               canCreate={can('spk', 'create')}
               canApprove={can('spk', 'approve')}
               recordJournalEntry={recordJournalEntry}
@@ -3838,6 +3839,8 @@ function SpkVendorModule({ spks, setSpks, projects, setProjects, canCreate, canA
   const [showSpkModal, setShowSpkModal] = useState(false);
   const [genAmount, setGenAmount] = useState('2500000');
   const [editingSpkId, setEditingSpkId] = useState(null);
+  const [payModalSpk, setPayModalSpk] = useState(null);
+  const [selectedBankCode, setSelectedBankCode] = useState('1-1002');
 
   const openEditSpkModal = (spk) => {
     setEditingSpkId(spk.id);
@@ -4032,7 +4035,7 @@ const totalTermsAmount = finalTerms.reduce((s, t) => s + (Number(t.amount) || 0)
     
   };
 
-  const handlePaySpkTerm = async (spk, termId) => {
+  const handlePaySpkTerm = async (spk, termId, bankCode = selectedBankCode) => {
     if (!canApprove) return;
     const term = (spk.terms || []).find(t => t.id === termId);
     if (!term || term.status === 'Paid') return;
@@ -4048,9 +4051,10 @@ const totalTermsAmount = finalTerms.reduce((s, t) => s + (Number(t.amount) || 0)
       return;
     }
     const today = new Date().toISOString().split('T')[0];
+    const selectedBank = resolveBankAccount(coa, bankCode);
 
     const updatedTerms = (spk.terms || []).map(t =>
-      t.id === termId ? { ...t, status: 'Paid', paidDate: today } : t
+      t.id === termId ? { ...t, status: 'Paid', paidDate: today, paymentMethod: selectedBank.name } : t
     );
 
     setSpks(prev => prev.map(s => {
@@ -4076,16 +4080,18 @@ const totalTermsAmount = finalTerms.reduce((s, t) => s + (Number(t.amount) || 0)
     recordJournalEntry({
       date: today,
       ref: `${spk.id} (${term.id})`,
-      description: `Pembayaran ${term.label} - ${spk.vendorName}`,
+      description: `Pembayaran ${term.label} - ${spk.vendorName} (${selectedBank.name})`,
       source: 'SPK Vendor Module',
       lines: [
         { accountCode: '5-1003', accountName: 'HPP - Upah Tukang & Subkontraktor SPK / MEP', debit: term.amount, credit: 0 },
-        { accountCode: '1-1002', accountName: 'Bank BCA Operasional (604-088-9921)', debit: 0, credit: term.amount }
+        { accountCode: selectedBank.code, accountName: selectedBank.name, debit: 0, credit: term.amount }
       ]
     });
 
-    showToast(`Pembayaran ${term.label} ke ${spk.vendorName} berhasil dijurnal & masuk realisasi proyek.`);
+    setPayModalSpk(null);
+    showToast(`Pembayaran ${term.label} ke ${spk.vendorName} via ${selectedBank.name} berhasil dijurnal & masuk realisasi proyek.`);
   };
+  
 const handleSaveTermEdit = async (spk) => {
     if (!editingTerm) return;
     const updatedTerms = (spk.terms || []).map(t =>
@@ -4344,7 +4350,10 @@ const contractVal = Number(spk.contractValue ?? spk.contract_value) || 0;
                                     {canApprove && (
                                       <button
                                         type="button"
-                                        onClick={() => handlePaySpkTerm(spk, t.id)}
+                                        onClick={() => {
+  setSelectedBankCode('1-1002');
+  setPayModalSpk({ spk, term: t });
+}}
                                         className="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-[11px] font-bold"
                                       >
                                         Bayar Termin
@@ -4540,6 +4549,38 @@ const contractVal = Number(spk.contractValue ?? spk.contract_value) || 0;
                 <button type="submit" className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold">{editingSpkId ? 'Simpan Perubahan SPK' : 'Terbitkan SPK'}</button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* Modal Pilih Rekening Bank untuk Pembayaran Termin SPK */}
+      {payModalSpk && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md p-6 space-y-4">
+            <h3 className="text-base font-bold text-slate-900">Pembayaran Termin SPK</h3>
+            <p className="text-xs text-slate-600">
+              {payModalSpk.spk.id} — {payModalSpk.term.label} ({payModalSpk.spk.vendorName})<br />
+              Nominal: <strong className="font-mono">{formatIDR(payModalSpk.term.amount)}</strong>
+            </p>
+            <BankSelect
+              coa={coa}
+              value={selectedBankCode}
+              onChange={setSelectedBankCode}
+              label="Pilih Rekening Bank Sumber"
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                onClick={() => setPayModalSpk(null)}
+                className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700"
+              >
+                Batal
+              </button>
+              <button
+                onClick={() => handlePaySpkTerm(payModalSpk.spk, payModalSpk.term.id, selectedBankCode)}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+              >
+                Konfirmasi Bayar
+              </button>
+            </div>
           </div>
         </div>
       )}
