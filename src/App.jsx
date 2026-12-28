@@ -5941,19 +5941,23 @@ const openEditPo = (po) => {
                   <div className="text-[11px] text-emerald-600 font-medium">Terbayar: {formatIDR(paidSum)}</div>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  {(po.deliveryStatus || po.delivery_status) !== 'Received' ? (
-                    <button
-                      type="button"
-                      onClick={() => handleReceivePoToStock(po)}
-                      className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
-                    >
-                      Terima ke Gudang
-                    </button>
-                  ) : (
-                    <span className="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold">
-                      Masuk Gudang
-                    </span>
-                  )}
+                  {(po.targetType || po.target_type) === 'Project' ? (
+                            <span className="px-2 py-1 rounded-lg bg-sky-50 text-sky-700 border border-sky-200 text-[11px] font-semibold">
+                              Langsung Proyek
+                            </span>
+                          ) : (po.deliveryStatus || po.delivery_status) !== 'Received' ? (
+                            <button
+                              type="button"
+                              onClick={() => handleReceivePoToStock(po)}
+                              className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
+                            >
+                              Terima ke Gudang
+                            </button>
+                          ) : (
+                            <span className="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold">
+                              Masuk Gudang
+                            </span>
+                          )}
                   <button
                     type="button"
                     onClick={() => openEditPo(po)}
