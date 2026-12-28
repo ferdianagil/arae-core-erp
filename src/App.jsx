@@ -1494,20 +1494,20 @@ useEffect(() => {
             />
           )}
 
-          {activeTab === 'invoices' && (
-            <
-              invoices={invoices}
-              setInvoices={setInvoices}
-              projects={projects}
-              coa={coa}
-              canCreate={can('invoices', 'create')}
-              canApprove={can('invoices', 'approve')}
-              recordJournalEntry={recordJournalEntry}
-              onOpenPrint={(type, invoice) => setPrintPreviewData({ type, invoice })}
-              showToast={showToast}
-              supabaseRest={supabaseRest}
-            />
-          )}
+         {activeTab === 'invoices' && (
+          <InvoicesModule
+            invoices={invoices}
+            setInvoices={setInvoices}
+            projects={projects}
+            coa={coa}
+            canCreate={can('invoices', 'create')}
+            canApprove={can('invoices', 'approve')}
+            recordJournalEntry={recordJournalEntry}
+            onOpenPrint={onOpenPrint}
+            showToast={showToast}
+            supabaseRest={supabaseRest}
+          />
+        )}
 
           {activeTab === 'spk' && (
             <SpkVendorModule
