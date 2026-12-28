@@ -1503,7 +1503,7 @@ useEffect(() => {
             canCreate={can('invoices', 'create')}
             canApprove={can('invoices', 'approve')}
             recordJournalEntry={recordJournalEntry}
-            onOpenPrint={onOpenPrint}
+            onOpenPrint={setPrintPreviewData}
             showToast={showToast}
             supabaseRest={supabaseRest}
           />
