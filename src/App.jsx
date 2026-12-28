@@ -1608,13 +1608,14 @@ useEffect(() => {
             />
           )}
 
-          {activeTab === 'reports' && (
-            <FinancialReportsModule
-              coa={coa}
-              projects={projects}
-              invoices={invoices}
-            />
-          )}
+         {activeTab === 'reports' && (
+  <FinancialReportsModule
+    coa={coa}
+    journals={journals}
+    projects={projects}
+    invoices={invoices}
+  />
+)}
 
           {activeTab === 'rbac' && (
             <RBACModule
@@ -7503,11 +7504,64 @@ const [editingCoaCode, setEditingCoaCode] = useState(null);
 // 9. LAPORAN KEUANGAN LENGKAP & FORMAT SPT TAHUNAN BADAN (FORMULIR 1771)
 // ============================================================================
 
-function FinancialReportsModule({ coa }) {
+function FinancialReportsModule({ coa = [], journals = [] }) {
   const [reportType, setReportType] = useState('pnl'); // 'pnl' | 'balance' | 'cashflow' | 'spt1771'
+  const [periodMode, setPeriodMode] = useState('all'); // 'all' | 'month' | 'quarter' | 'year'
+  const [selectedYear, setSelectedYear] = useState('2026');
+  const [selectedMonth, setSelectedMonth] = useState('12');
+  const [selectedQuarter, setSelectedQuarter] = useState('4');
+
+  const filteredJournals = useMemo(() => {
+    return (journals || []).filter(j => {
+      if (periodMode === 'all') return true;
+      if (!j.date) return false;
+      const d = new Date(j.date);
+      if (Number.isNaN(d.getTime())) return false;
+      const y = String(d.getFullYear());
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const q = String(Math.floor(d.getMonth() / 3) + 1);
+      if (periodMode === 'year') return y === selectedYear;
+      if (periodMode === 'quarter') return y === selectedYear && q === selectedQuarter;
+      if (periodMode === 'month') return y === selectedYear && m === selectedMonth;
+      return true;
+    });
+  }, [journals, periodMode, selectedYear, selectedMonth, selectedQuarter]);
+
+  const periodLabel = useMemo(() => {
+    if (periodMode === 'all') return `Semua Periode (s/d ${selectedYear})`;
+    if (periodMode === 'year') return `Tahun Buku ${selectedYear}`;
+    if (periodMode === 'quarter') return `Kuartal Q${selectedQuarter} ${selectedYear}`;
+    const months = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+    return `${months[Number(selectedMonth) - 1] || ''} ${selectedYear}`;
+  }, [periodMode, selectedYear, selectedMonth, selectedQuarter]);
 
   const financials = useMemo(() => {
-    const byCat = (cat) => coa.filter(c => c.category === cat);
+    // Aggregate debit/credit from filtered journals (coerce strings with Number())
+    const journalMap = {};
+    filteredJournals.forEach(j => {
+      (j.lines || []).forEach(line => {
+        const code = line.accountCode || line.account_code;
+        if (!code) return;
+        const debit = Number(line.debit) || 0;
+        const credit = Number(line.credit) || 0;
+        if (!journalMap[code]) journalMap[code] = { debit: 0, credit: 0 };
+        journalMap[code].debit += debit;
+        journalMap[code].credit += credit;
+      });
+    });
+
+    // Combine COA opening/base balance with journal movement
+    const enrichedCoa = (coa || []).map(c => {
+      const mov = journalMap[c.code] || { debit: 0, credit: 0 };
+      const jBal = c.normalBalance === 'Kredit'
+        ? mov.credit - mov.debit
+        : mov.debit - mov.credit;
+      const baseBal = Number(c.balance) || 0;
+      const balance = filteredJournals.length > 0 ? jBal : baseBal;
+      return { ...c, balance };
+    });
+
+    const byCat = (cat) => enrichedCoa.filter(c => c.category === cat);
     const sumCat = (cat) => byCat(cat).reduce((s, c) => s + (c.normalBalance === 'Kredit' && c.category === 'Aset' ? -c.balance : c.balance), 0);
 
     const revenues = byCat('Pendapatan');
@@ -7522,10 +7576,10 @@ function FinancialReportsModule({ coa }) {
     const netProfitBeforeTax = grossProfit - totalOpex;
 
     // Koreksi Fiskal Positif (e.g., Beban Representasi/Jamuan tanpa daftar nominatif 6-1005)
-    const fiscalPositiveAdj = coa.find(c => c.code === '6-1005')?.balance || 0;
+    const fiscalPositiveAdj = enrichedCoa.find(c => c.code === '6-1005')?.balance || 0;
     const fiscalNetIncome = netProfitBeforeTax + fiscalPositiveAdj;
     // PPh Badan Pasal 17 / UMKM Fasilitas Pasal 31E simulasi tarif efektif 11% - 22%
-    const estimatedCorpTax = Math.round(fiscalNetIncome * 0.11);
+    const estimatedCorpTax = Math.round(Math.max(0, fiscalNetIncome) * 0.11);
     const netProfitAfterTax = netProfitBeforeTax - estimatedCorpTax;
 
     const assets = byCat('Aset');
@@ -7538,6 +7592,16 @@ function FinancialReportsModule({ coa }) {
     const totalEquityBase = sumCat('Ekuitas');
     const totalEquityWithCurrentEarnings = totalEquityBase + netProfitBeforeTax;
 
+    const cashEnding = enrichedCoa
+      .filter(c => c.subCategory === 'Kas & Setara Kas' || (c.code && c.code.startsWith('1-10')))
+      .reduce((s, c) => s + c.balance, 0);
+
+    const receivablesBalance = enrichedCoa
+      .filter(c => c.code && (c.code.startsWith('1-11') || c.code.startsWith('1-12')))
+      .reduce((s, c) => s + c.balance, 0);
+
+    const payablesBalance = totalLiabilities;
+
     return {
       revenues, totalRevenue,
       cogs, totalCogs, grossProfit,
@@ -7545,13 +7609,14 @@ function FinancialReportsModule({ coa }) {
       fiscalPositiveAdj, fiscalNetIncome, estimatedCorpTax, netProfitAfterTax,
       assets, totalAssets,
       liabilities, totalLiabilities,
-      equities, totalEquityBase, totalEquityWithCurrentEarnings
+      equities, totalEquityBase, totalEquityWithCurrentEarnings,
+      cashEnding, receivablesBalance, payablesBalance
     };
-  }, [coa]);
+  }, [coa, filteredJournals]);
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-slate-200">
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-slate-200 print:hidden">
         <div className="flex flex-wrap gap-1.5">
           {[
             { id: 'pnl', label: 'Laba Rugi (Profit & Loss)' },
@@ -7571,13 +7636,63 @@ function FinancialReportsModule({ coa }) {
           ))}
         </div>
 
-        <button
-          onClick={() => window.print()}
-          className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold"
-        >
-          <Printer className="w-4 h-4" />
-          <span>Cetak Laporan</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={periodMode}
+            onChange={e => setPeriodMode(e.target.value)}
+            className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-medium bg-white"
+          >
+            <option value="all">Semua Periode</option>
+            <option value="month">Bulanan</option>
+            <option value="quarter">Kuartalan</option>
+            <option value="year">Tahunan</option>
+          </select>
+
+          {periodMode !== 'all' && (
+            <select
+              value={selectedYear}
+              onChange={e => setSelectedYear(e.target.value)}
+              className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-medium bg-white"
+            >
+              <option value="2025">2025</option>
+              <option value="2026">2026</option>
+              <option value="2027">2027</option>
+            </select>
+          )}
+
+          {periodMode === 'month' && (
+            <select
+              value={selectedMonth}
+              onChange={e => setSelectedMonth(e.target.value)}
+              className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-medium bg-white"
+            >
+              {['01','02','03','04','05','06','07','08','09','10','11','12'].map((m, i) => (
+                <option key={m} value={m}>{['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'][i]}</option>
+              ))}
+            </select>
+          )}
+
+          {periodMode === 'quarter' && (
+            <select
+              value={selectedQuarter}
+              onChange={e => setSelectedQuarter(e.target.value)}
+              className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-medium bg-white"
+            >
+              <option value="1">Q1 (Jan–Mar)</option>
+              <option value="2">Q2 (Apr–Jun)</option>
+              <option value="3">Q3 (Jul–Sep)</option>
+              <option value="4">Q4 (Okt–Des)</option>
+            </select>
+          )}
+
+          <button
+            onClick={() => window.print()}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold"
+          >
+            <Printer className="w-4 h-4" />
+            <span>Cetak Laporan</span>
+          </button>
+        </div>
       </div>
 
       {/* 1. LAPORAN LABA RUGI */}
@@ -7586,7 +7701,7 @@ function FinancialReportsModule({ coa }) {
           <div className="border-b border-slate-200 pb-4">
             <h3 className="text-lg font-bold text-slate-900">{COMPANY_PROFILE.name}</h3>
             <p className="text-sm font-semibold text-amber-700">LAPORAN LABA RUGI (STATEMENT OF PROFIT OR LOSS)</p>
-            <p className="text-xs text-slate-500">Periode Berakhir 31 Desember 2026 (Dalam Rupiah)</p>
+            <p className="text-xs text-slate-500">Periode: {periodLabel} (Dalam Rupiah)</p>
           </div>
 
           <div className="space-y-4 text-sm">
@@ -7651,7 +7766,7 @@ function FinancialReportsModule({ coa }) {
           <div className="border-b border-slate-200 pb-4">
             <h3 className="text-lg font-bold text-slate-900">{COMPANY_PROFILE.name}</h3>
             <p className="text-sm font-semibold text-amber-700">LAPORAN POSISI KEUANGAN / NERACA (BALANCE SHEET)</p>
-            <p className="text-xs text-slate-500">Per 31 Desember 2026 (Dalam Rupiah)</p>
+            <p className="text-xs text-slate-500">Periode: {periodLabel} (Dalam Rupiah)</p>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-sm">
@@ -7724,31 +7839,25 @@ function FinancialReportsModule({ coa }) {
           <div className="border-b border-slate-200 pb-4">
             <h3 className="text-lg font-bold text-slate-900">{COMPANY_PROFILE.name}</h3>
             <p className="text-sm font-semibold text-amber-700">LAPORAN ARUS KAS (METODE TIDAK LANGSUNG)</p>
-            <p className="text-xs text-slate-500">Periode Tahun Buku 2026</p>
+            <p className="text-xs text-slate-500">Periode: {periodLabel}</p>
           </div>
 
           <div className="space-y-4">
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
               <div className="font-bold text-slate-900">I. ARUS KAS DARI AKTIVITAS OPERASI</div>
               <div className="flex justify-between"><span>Laba Bersih Sebelum Pajak</span><span className="font-mono">{formatIDR(financials.netProfitBeforeTax)}</span></div>
-              <div className="flex justify-between"><span>Penyesuaian Penyusutan Aset Tetap</span><span className="font-mono">{formatIDR(22400000)}</span></div>
-              <div className="flex justify-between"><span>Kenaikan Piutang Usaha Termin Proyek</span><span className="font-mono text-rose-600">({formatIDR(145000000)})</span></div>
-              <div className="flex justify-between"><span>Kenaikan Hutang Usaha Vendor & DP Proyek</span><span className="font-mono text-emerald-600">{formatIDR(92500000)}</span></div>
+              <div className="flex justify-between"><span>Perubahan Piutang Usaha & Kasbon</span><span className="font-mono text-rose-600">({formatIDR(financials.receivablesBalance)})</span></div>
+              <div className="flex justify-between"><span>Perubahan Hutang Usaha & Liabilitas</span><span className="font-mono text-emerald-600">{formatIDR(financials.payablesBalance)}</span></div>
               <div className="flex justify-between font-bold border-t border-slate-300 pt-2">
                 <span>Arus Kas Bersih dari Aktivitas Operasi</span>
-                <span className="font-mono">{formatIDR(financials.netProfitBeforeTax + 22400000 - 145000000 + 92500000)}</span>
+                <span className="font-mono">{formatIDR(financials.netProfitBeforeTax - financials.receivablesBalance + financials.payablesBalance)}</span>
               </div>
-            </div>
-
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-              <div className="font-bold text-slate-900">II. ARUS KAS DARI AKTIVITAS INVESTASI</div>
-              <div className="flex justify-between"><span>Pembelian Mesin CNC & Peralatan Workshop</span><span className="font-mono text-rose-600">({formatIDR(85000000)})</span></div>
             </div>
 
             <div className="p-4 rounded-xl bg-slate-900 text-white flex justify-between font-bold text-base">
               <span>SALDO KAS & SETARA KAS AKHIR PERIODE (BANK + KAS + PETTY CASH)</span>
               <span className="font-mono text-amber-400">
-                {formatIDR(coa.filter(c => c.subCategory === 'Kas & Setara Kas').reduce((s, c) => s + c.balance, 0))}
+                {formatIDR(financials.cashEnding)}
               </span>
             </div>
           </div>
