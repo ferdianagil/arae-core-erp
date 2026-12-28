@@ -5914,6 +5914,29 @@ const openEditPo = (po) => {
       });
     }
 
+   // Add to Project Actual RAB if PO is allocated directly to a project
+    const poTargetType = po.targetType || po.target_type;
+    const poProjectId = po.projectId || po.project_id;
+    if (poTargetType === 'Project' && poProjectId) {
+      let updatedCatsForDb = null;
+      setProjects(prev => prev.map(p => {
+        if (p.id !== poProjectId) return p;
+        const cats = p.rabCategories || p.rab_categories || [];
+        // Index 0 matches both Lump Sum (1 row) and Detail mode's "Material Utama"
+        const updatedCats = cats.map((c, idx) =>
+          idx === 0 ? { ...c, actual: (Number(c.actual) || 0) + (Number(term.amount) || 0) } : c
+        );
+        updatedCatsForDb = updatedCats;
+        return { ...p, rabCategories: updatedCats };
+      }));
+
+      if (typeof supabaseRest === 'function' && updatedCatsForDb) {
+        await supabaseRest('projects', 'PATCH', {
+          rab_categories: updatedCatsForDb,
+        }, `?id=eq.${encodeURIComponent(poProjectId)}`);
+      }
+    }
+   
     setPayModalPo(null);
     showToast(`Pembayaran ${term.label} (${po.id}) berhasil dicatat!`);
   };
