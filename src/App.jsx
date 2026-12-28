@@ -3835,7 +3835,7 @@ function A4PrintModal({ type, invoice, project, client, allProjectInvoices, onSw
 // 3B. SPK VENDOR MODULE (SURAT PERINTAH KERJA SUBKONTRAKTOR & CETAK A4)
 // ============================================================================
 
-function SpkVendorModule({ spks, setSpks, projects, setProjects, canCreate, canApprove, recordJournalEntry, onPrintSpk, showToast, supabaseRest }) {
+function SpkVendorModule({ spks, setSpks, projects, setProjects, coa, canCreate, canApprove, recordJournalEntry, onPrintSpk, showToast, supabaseRest }) {
   const [showSpkModal, setShowSpkModal] = useState(false);
   const [genAmount, setGenAmount] = useState('2500000');
   const [editingSpkId, setEditingSpkId] = useState(null);
