@@ -2678,7 +2678,7 @@ const parseDot = (val) => String(val ?? '').replace(/\D/g, '');
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {{(selectedProject?.rabCategories || selectedProject?.rab_categories || []).map((cat, idx) => {
+                {(selectedProject?.rabCategories || selectedProject?.rab_categories || []).map((cat, idx) => {
                         const rabList = selectedProject?.rabCategories || selectedProject?.rab_categories || [];
                         const diff = cat.rab - cat.actual;
                         const pct = cat.rab > 0 ? ((cat.actual / cat.rab) * 100).toFixed(1) : 0;
