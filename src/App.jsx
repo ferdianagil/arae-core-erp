@@ -1495,7 +1495,7 @@ useEffect(() => {
           )}
 
           {activeTab === 'invoices' && (
-            <InvoicesModule
+            <
               invoices={invoices}
               setInvoices={setInvoices}
               projects={projects}
@@ -2984,6 +2984,7 @@ function InvoicesModule({ invoices, setInvoices, projects, coa, canCreate, canAp
   const [payModalInvoice, setPayModalInvoice] = useState(null);
   const [selectedBankCode, setSelectedBankCode] = useState('1-1002');
   const [pphDeduction, setPphDeduction] = useState('');
+  const [pphMode, setPphMode] = useState('percent'); // 'percent' | 'amount'
   const [editingInvId, setEditingInvId] = useState(null);
   const [valueMode, setValueMode] = useState('percent'); // 'percent' | 'manual'
   const [newInv, setNewInv] = useState({
@@ -3134,11 +3135,13 @@ function InvoicesModule({ invoices, setInvoices, projects, coa, canCreate, canAp
     showToast(`Invoice termin ${created.id} berhasil diterbitkan & dijurnal.`);
   };
 
-  const handleMarkPaid = async (inv, bankCode = selectedBankCode, pphAmountRaw = pphDeduction) => {
+  const handleMarkPaid = async (inv, bankCode = selectedBankCode, pphAmountRaw = pphDeduction, mode = pphMode) => {
     if (!canApprove) return;
     const remaining = inv.amount - inv.paidAmount;
     if (remaining <= 0) return;
-    const pphAmount = Math.max(0, Math.min(remaining, Number(pphAmountRaw) || 0));
+    const rawVal = Math.max(0, Number(pphAmountRaw) || 0);
+    const computedPph = mode === 'percent' ? Math.round((remaining * rawVal) / 100) : rawVal;
+    const pphAmount = Math.min(remaining, computedPph);
     const netReceived = remaining - pphAmount;
     const today = new Date().toISOString().split('T')[0];
     const selectedBank = resolveBankAccount(coa, bankCode);
@@ -3338,6 +3341,7 @@ function InvoicesModule({ invoices, setInvoices, projects, coa, canCreate, canAp
 onClick={() => {
   setSelectedBankCode('1-1002');
   setPphDeduction('');
+  setPphMode('percent');
   setPayModalInvoice(inv);
 }}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium"
@@ -3359,7 +3363,11 @@ onClick={() => {
      {/* Modal Pilih Rekening Bank & Opsional Potongan PPh */}
       {payModalInvoice && (() => {
         const remaining = (payModalInvoice.amount || 0) - (payModalInvoice.paidAmount || 0);
-        const pphVal = Math.max(0, Math.min(remaining, Number(pphDeduction) || 0));
+        const rawVal = Math.max(0, Number(pphDeduction) || 0);
+        const pphVal = Math.min(
+          remaining,
+          pphMode === 'percent' ? Math.round((remaining * rawVal) / 100) : rawVal
+        );
         const netReceived = remaining - pphVal;
         return (
           <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
@@ -3376,20 +3384,39 @@ onClick={() => {
                 label="Pilih Rekening Bank Tujuan"
               />
               <div className="space-y-1">
-                <label className="block text-xs font-semibold text-slate-600">
-                  Potongan PPh 23 / 4(2) (Opsional)
-                </label>
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-semibold text-slate-600">
+                    Potongan PPh 23 / 4(2) (Opsional)
+                  </label>
+                  <div className="inline-flex rounded-lg border border-slate-300 overflow-hidden text-[11px] font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setPphMode('percent')}
+                      className={`px-2 py-0.5 ${pphMode === 'percent' ? 'bg-slate-900 text-white' : 'bg-white text-slate-600'}`}
+                    >
+                      %
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPphMode('amount')}
+                      className={`px-2 py-0.5 ${pphMode === 'amount' ? 'bg-slate-900 text-white' : 'bg-white text-slate-600'}`}
+                    >
+                      Rp
+                    </button>
+                  </div>
+                </div>
                 <input
                   type="number"
                   min="0"
-                  placeholder="0"
+                  step={pphMode === 'percent' ? '0.1' : '1'}
+                  placeholder={pphMode === 'percent' ? 'Contoh: 2 (untuk 2%)' : '0'}
                   value={pphDeduction}
                   onChange={e => setPphDeduction(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
                 {pphVal > 0 && (
                   <p className="text-[11px] text-emerald-700 font-medium pt-0.5">
-                    Dana bersih diterima di bank: <strong className="font-mono">{formatIDR(netReceived)}</strong>
+                    Potongan PPh: <strong className="font-mono">{formatIDR(pphVal)}</strong> · Dana bersih diterima di bank: <strong className="font-mono">{formatIDR(netReceived)}</strong>
                   </p>
                 )}
               </div>
@@ -3398,13 +3425,14 @@ onClick={() => {
                   onClick={() => {
                     setPayModalInvoice(null);
                     setPphDeduction('');
+                    setPphMode('percent');
                   }}
                   className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700"
                 >
                   Batal
                 </button>
                 <button
-                  onClick={() => handleMarkPaid(payModalInvoice, selectedBankCode, pphDeduction)}
+                  onClick={() => handleMarkPaid(payModalInvoice, selectedBankCode, pphDeduction, pphMode)}
                   className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
                 >
                   Konfirmasi Lunas
