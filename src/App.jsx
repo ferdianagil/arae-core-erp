@@ -4271,12 +4271,16 @@ const contractVal = Number(spk.contractValue ?? spk.contract_value) || 0;
 
      <div className="space-y-4">
         {spks.map(spk => {
-          const proj = projects.find(p => p.id === spk.projectId);
-          const terms = spk.terms || [];
+          const vendorName = spk.vendorName ?? spk.vendor_name ?? '';
+          const projectId = spk.projectId ?? spk.project_id ?? '';
+          const contractValue = Number(spk.contractValue ?? spk.contract_value ?? spk.totalValue ?? spk.total_value ?? 0) || 0;
+          const workTitle = spk.workTitle ?? spk.work_title ?? '';
+          const proj = projects.find(p => p.id === projectId);
+          const terms = Array.isArray(spk.terms) ? spk.terms : [];
           const paidTerms = terms.filter(t => t.status === 'Paid');
           const paidSum = paidTerms.reduce((s, t) => s + (Number(t.amount) || 0), 0);
-          const remaining = Math.max(0, (Number(spk.contractValue) || 0) - paidSum);
-          const pct = spk.contractValue > 0 ? Math.min(100, Math.round((paidSum / spk.contractValue) * 100)) : 0;
+          const remaining = Math.max(0, contractValue - paidSum);
+          const pct = contractValue > 0 ? Math.min(100, Math.round((paidSum / contractValue) * 100)) : 0;
           const isOpen = expandedSpkId === spk.id;
 
           return (
