@@ -4066,15 +4066,25 @@ const totalTermsAmount = finalTerms.reduce((s, t) => s + (Number(t.amount) || 0)
       await supabaseRest('spk_vendors', 'PATCH', { terms: updatedTerms }, `?id=eq.${encodeURIComponent(spk.id)}`);
     }
 
-    // Add to Project Actual RAB (Jasa Tukang & Subkon)
+    // Add to Project Actual RAB (fallback to index 0 if project only has 1 Lump Sum category)
     if (spk.projectId) {
+      let updatedCatsForDb = null;
       setProjects(prev => prev.map(p => {
         if (p.id !== spk.projectId) return p;
-        const updatedCats = (p.rabCategories || p.rab_categories || []).map((c, idx) =>
-          idx === 2 ? { ...c, actual: (Number(c.actual) || 0) + (Number(term.amount) || 0) } : c
+        const cats = p.rabCategories || p.rab_categories || [];
+        const targetIdx = cats.length > 2 ? 2 : 0;
+        const updatedCats = cats.map((c, idx) =>
+          idx === targetIdx ? { ...c, actual: (Number(c.actual) || 0) + (Number(term.amount) || 0) } : c
         );
+        updatedCatsForDb = updatedCats;
         return { ...p, rabCategories: updatedCats };
       }));
+
+      if (typeof supabaseRest === 'function' && updatedCatsForDb) {
+        await supabaseRest('projects', 'PATCH', {
+          rab_categories: updatedCatsForDb,
+        }, `?id=eq.${encodeURIComponent(spk.projectId)}`);
+      }
     }
 
     recordJournalEntry({
