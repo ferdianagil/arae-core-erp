@@ -1544,20 +1544,21 @@ useEffect(() => {
           )}
 
        {activeTab === 'po' && (
-  <PurchaseOrderModule
-    purchaseOrders={purchaseOrders}
-    setPurchaseOrders={setPurchaseOrders}
-    projects={projects}
-    setProjects={setProjects}
-    inventory={inventory}
-    setInventory={setInventory}
-    canCreate={can('po', 'create')}
-    canApprove={can('po', 'approve')}
-    recordJournalEntry={recordJournalEntry}
-    showToast={showToast}
-    supabaseRest={supabaseRest}
-  />
-)}
+          <PurchaseOrderModule
+            purchaseOrders={purchaseOrders}
+            setPurchaseOrders={setPurchaseOrders}
+            projects={projects}
+            setProjects={setProjects}
+            inventory={inventory}
+            setInventory={setInventory}
+            coa={coa}
+            canCreate={can('po', 'create')}
+            canApprove={can('po', 'approve')}
+            recordJournalEntry={recordJournalEntry}
+            showToast={showToast}
+            supabaseRest={supabaseRest}
+          />
+        )}
 
           {activeTab === 'inventory' && (
             <InventoryModule
@@ -5376,6 +5377,7 @@ function PurchaseOrderModule({
   setProjects,
   inventory,
   setInventory,
+  coa,
   canCreate,
   canApprove,
   recordJournalEntry,
@@ -5385,7 +5387,8 @@ function PurchaseOrderModule({
   const [editingPoId, setEditingPoId] = useState(null);
   const [paymentTermType, setPaymentTermType] = useState('CBD'); // CBD | CAD | Tempo | Cicil | Custom
   const [tempoDays, setTempoDays] = useState(30);
-
+  const [payModalPo, setPayModalPo] = useState(null);
+  const [selectedBankCode, setSelectedBankCode] = useState('1-1002');
   const applyPaymentTermPreset = (type, totalVal, days = tempoDays) => {
     const val = Number(totalVal) || 0;
     const baseDate = new Date(poForm.poDate || Date.now());
@@ -5851,7 +5854,7 @@ const openEditPo = (po) => {
     installments: Array.isArray(po.installments) ? po.installments : []
   });
 
- const handlePayInstallment = async (po, termId) => {
+ const handlePayInstallment = async (po, termId, bankCode = selectedBankCode) => {
     if (!canApprove) return;
     const term = po.installments.find(t => t.id === termId);
     if (!term || term.status === 'Paid') return;
@@ -5880,18 +5883,20 @@ const openEditPo = (po) => {
     }
 
     if (typeof recordJournalEntry === 'function') {
+      const selectedBank = resolveBankAccount(coa, bankCode);
       recordJournalEntry({
         date: today,
         ref: po.id,
-        description: `Pembayaran ${term.label} - ${po.vendor} (${po.id})`,
+        description: `Pembayaran ${term.label} - ${po.vendor} (${po.id}) — ${selectedBank.name}`,
         source: 'Purchase Order',
         lines: [
-          { accountCode: '5-1100', debit: Number(term.amount) || 0, credit: 0 },
-          { accountCode: '1-1101', debit: 0, credit: Number(term.amount) || 0 }
+          { accountCode: '5-1001', accountName: 'HPP Material & Bahan Baku Proyek', debit: Number(term.amount) || 0, credit: 0 },
+          { accountCode: selectedBank.code, accountName: selectedBank.name, debit: 0, credit: Number(term.amount) || 0 }
         ]
       });
     }
 
+    setPayModalPo(null);
     showToast(`Pembayaran ${term.label} (${po.id}) berhasil dicatat!`);
   };
   return (
@@ -5992,7 +5997,10 @@ const openEditPo = (po) => {
                     {term.status !== 'Paid' && (
                       <button
                         type="button"
-                        onClick={() => handlePayInstallment(po, term.id)}
+                        onClick={() => {
+  setSelectedBankCode('1-1002');
+  setPayModalPo({ po, term });
+}}
                         className="px-3 py-1 rounded-lg bg-slate-900 text-white font-medium hover:bg-slate-800"
                       >
                         Bayar
@@ -6166,6 +6174,40 @@ const openEditPo = (po) => {
                 <button type="submit" className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold">{editingPoId ? 'Simpan Perubahan PO' : 'Terbitkan PO'}</button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* Modal Pilih Rekening Bank untuk Pembayaran Termin PO */}
+      {payModalPo && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md p-6 space-y-4">
+            <h3 className="text-base font-bold text-slate-900">Pembayaran Termin PO</h3>
+            <p className="text-xs text-slate-600">
+              {payModalPo.po.id} — {payModalPo.term.label} ({payModalPo.po.vendor})<br />
+              Nominal: <strong className="font-mono">{formatIDR(payModalPo.term.amount)}</strong>
+            </p>
+            <BankSelect
+              coa={coa}
+              value={selectedBankCode}
+              onChange={setSelectedBankCode}
+              label="Pilih Rekening Bank Sumber"
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setPayModalPo(null)}
+                className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => handlePayInstallment(payModalPo.po, payModalPo.term.id, selectedBankCode)}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+              >
+                Konfirmasi Bayar
+              </button>
+            </div>
           </div>
         </div>
       )}
