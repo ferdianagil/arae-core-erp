@@ -2983,6 +2983,7 @@ function InvoicesModule({ invoices, setInvoices, projects, coa, canCreate, canAp
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [payModalInvoice, setPayModalInvoice] = useState(null);
   const [selectedBankCode, setSelectedBankCode] = useState('1-1002');
+  const [pphDeduction, setPphDeduction] = useState('');
   const [editingInvId, setEditingInvId] = useState(null);
   const [valueMode, setValueMode] = useState('percent'); // 'percent' | 'manual'
   const [newInv, setNewInv] = useState({
@@ -3133,10 +3134,12 @@ function InvoicesModule({ invoices, setInvoices, projects, coa, canCreate, canAp
     showToast(`Invoice termin ${created.id} berhasil diterbitkan & dijurnal.`);
   };
 
-  const handleMarkPaid = async (inv, bankCode = selectedBankCode) => {
+  const handleMarkPaid = async (inv, bankCode = selectedBankCode, pphAmountRaw = pphDeduction) => {
     if (!canApprove) return;
     const remaining = inv.amount - inv.paidAmount;
     if (remaining <= 0) return;
+    const pphAmount = Math.max(0, Math.min(remaining, Number(pphAmountRaw) || 0));
+    const netReceived = remaining - pphAmount;
     const today = new Date().toISOString().split('T')[0];
     const selectedBank = resolveBankAccount(coa, bankCode);
 
@@ -3146,7 +3149,7 @@ function InvoicesModule({ invoices, setInvoices, projects, coa, canCreate, canAp
         ...item,
         paidAmount: item.amount,
         paidDate: today,
-        paymentMethod: selectedBank.name,
+        paymentMethod: pphAmount > 0 ? `${selectedBank.name} (Pot. PPh)` : selectedBank.name,
         status: 'Paid'
       };
     }));
@@ -3155,24 +3158,46 @@ function InvoicesModule({ invoices, setInvoices, projects, coa, canCreate, canAp
       await supabaseRest('invoices', 'PATCH', {
         paid_amount: inv.amount,
         paid_date: today,
-        payment_method: selectedBank.name,
+        payment_method: pphAmount > 0 ? `${selectedBank.name} (Pot. PPh)` : selectedBank.name,
         status: 'Paid',
       }, `?id=eq.${encodeURIComponent(inv.id)}`);
     }
 
+    const journalLines = [];
+    if (netReceived > 0) {
+      journalLines.push({
+        accountCode: selectedBank.code,
+        accountName: selectedBank.name,
+        debit: netReceived,
+        credit: 0,
+      });
+    }
+    if (pphAmount > 0) {
+      journalLines.push({
+        accountCode: '1-1302',
+        accountName: 'PPh Pasal 23 / 4(2) Dibayar Dimuka',
+        debit: pphAmount,
+        credit: 0,
+      });
+    }
+    journalLines.push({
+      accountCode: '1-1101',
+      accountName: 'Piutang Usaha Proyek (Termin)',
+      debit: 0,
+      credit: remaining,
+    });
+
     recordJournalEntry({
       date: today,
       ref: inv.id,
-      description: `Pelunasan Tagihan ${inv.id} (${inv.terminName || inv.termin_name || ''}) — ${selectedBank.name}`,
+      description: `Pelunasan Tagihan ${inv.id} (${inv.terminName || inv.termin_name || ''}) — ${selectedBank.name}${pphAmount > 0 ? ` (Pot. PPh ${formatIDR(pphAmount)})` : ''}`,
       source: 'Invoice Module',
-      lines: [
-        { accountCode: selectedBank.code, accountName: selectedBank.name, debit: remaining, credit: 0 },
-        { accountCode: '1-1101', accountName: 'Piutang Usaha Proyek (Termin)', debit: 0, credit: remaining }
-      ]
+      lines: journalLines,
     });
 
     setPayModalInvoice(null);
-    showToast(`Tagihan ${inv.id} lunas via ${selectedBank.name}.`);
+    setPphDeduction('');
+    showToast(`Tagihan ${inv.id} lunas via ${selectedBank.name}${pphAmount > 0 ? ` (Pot. PPh ${formatIDR(pphAmount)})` : ''}.`);
   };
 
   return (
@@ -3310,8 +3335,9 @@ function InvoicesModule({ invoices, setInvoices, projects, coa, canCreate, canAp
   </button>
                         {inv.status !== 'Paid' && canApprove && (
                           <button
-                            onClick={() => {
+onClick={() => {
   setSelectedBankCode('1-1002');
+  setPphDeduction('');
   setPayModalInvoice(inv);
 }}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium"
@@ -3330,40 +3356,64 @@ function InvoicesModule({ invoices, setInvoices, projects, coa, canCreate, canAp
         </div>
       </div>
 
-      {/* Modal Pilih Rekening Bank untuk Pelunasan Invoice */}
-      {payModalInvoice && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md p-6 space-y-4">
-            <h3 className="text-base font-bold text-slate-900">Pelunasan Invoice</h3>
-            <p className="text-xs text-slate-600">
-              {payModalInvoice.id} — Sisa tagihan:{' '}
-              <strong className="font-mono">
-                {formatIDR((payModalInvoice.amount || 0) - (payModalInvoice.paidAmount || 0))}
-              </strong>
-            </p>
-            <BankSelect
-              coa={coa}
-              value={selectedBankCode}
-              onChange={setSelectedBankCode}
-              label="Pilih Rekening Bank Tujuan"
-            />
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                onClick={() => setPayModalInvoice(null)}
-                className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700"
-              >
-                Batal
-              </button>
-              <button
-                onClick={() => handleMarkPaid(payModalInvoice, selectedBankCode)}
-                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
-              >
-                Konfirmasi Lunas
-              </button>
+     {/* Modal Pilih Rekening Bank & Opsional Potongan PPh */}
+      {payModalInvoice && (() => {
+        const remaining = (payModalInvoice.amount || 0) - (payModalInvoice.paidAmount || 0);
+        const pphVal = Math.max(0, Math.min(remaining, Number(pphDeduction) || 0));
+        const netReceived = remaining - pphVal;
+        return (
+          <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md p-6 space-y-4">
+              <h3 className="text-base font-bold text-slate-900">Pelunasan Invoice</h3>
+              <p className="text-xs text-slate-600">
+                {payModalInvoice.id} — Sisa tagihan:{' '}
+                <strong className="font-mono">{formatIDR(remaining)}</strong>
+              </p>
+              <BankSelect
+                coa={coa}
+                value={selectedBankCode}
+                onChange={setSelectedBankCode}
+                label="Pilih Rekening Bank Tujuan"
+              />
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-slate-600">
+                  Potongan PPh 23 / 4(2) (Opsional)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  placeholder="0"
+                  value={pphDeduction}
+                  onChange={e => setPphDeduction(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                />
+                {pphVal > 0 && (
+                  <p className="text-[11px] text-emerald-700 font-medium pt-0.5">
+                    Dana bersih diterima di bank: <strong className="font-mono">{formatIDR(netReceived)}</strong>
+                  </p>
+                )}
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  onClick={() => {
+                    setPayModalInvoice(null);
+                    setPphDeduction('');
+                  }}
+                  className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700"
+                >
+                  Batal
+                </button>
+                <button
+                  onClick={() => handleMarkPaid(payModalInvoice, selectedBankCode, pphDeduction)}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                >
+                  Konfirmasi Lunas
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
       
       {/* MODAL BUAT INVOICE TERMIN */}
       {showCreateModal && (
