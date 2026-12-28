@@ -1555,6 +1555,7 @@ useEffect(() => {
             canCreate={can('po', 'create')}
             canApprove={can('po', 'approve')}
             recordJournalEntry={recordJournalEntry}
+            setJournals={setJournals}
             showToast={showToast}
             supabaseRest={supabaseRest}
           />
@@ -5381,6 +5382,7 @@ function PurchaseOrderModule({
   canCreate,
   canApprove,
   recordJournalEntry,
+  setJournals,
   showToast,
   supabaseRest
 }) {
@@ -5456,15 +5458,22 @@ function PurchaseOrderModule({
       : po;
     if (!poObj?.id) return;
     if (!window.confirm(`Hapus Purchase Order ${poObj.id}${poObj.vendor ? ` (${poObj.vendor})` : ''}?`)) return;
-    setPurchaseOrders(prev => prev.filter(p => p.id !== poObj.id));
+    
+   setPurchaseOrders(prev => prev.filter(p => p.id !== poObj.id));
+    if (typeof setJournals === 'function') {
+      setJournals(prev => prev.filter(j =>
+        j.ref !== poObj.id && !(j.description || '').includes(poObj.id)
+      ));
+    }
     if (typeof supabaseRest === 'function') {
       try {
         await supabaseRest('purchase_orders', 'DELETE', null, `?id=eq.${encodeURIComponent(poObj.id)}`);
+        await supabaseRest('journal_entries', 'DELETE', null, `?ref=eq.${encodeURIComponent(poObj.id)}`);
       } catch (err) {
         console.error('Supabase DELETE PO error:', err);
       }
     }
-    showToast(`PO ${poObj.id} berhasil dihapus.`);
+    showToast(`PO ${poObj.id} beserta jurnal terkait berhasil dihapus.`);
   };
 
   const handlePrintPo = (po) => {
