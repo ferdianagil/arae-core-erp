@@ -3087,7 +3087,7 @@ function InvoicesModule({ invoices, setInvoices, projects, canCreate, canApprove
       description: `Penerbitan Tagihan ${created.id} (${created.terminName || ''})`,
       source: 'Invoice Module',
       lines: [
-        { accountCode: '1-1201', accountName: 'Piutang Usaha Proyek (Termin)', debit: created.amount, credit: 0 },
+        { accountCode: '1-1101', accountName: 'Piutang Usaha Proyek (Termin)', debit: created.amount, credit: 0 },
         { accountCode: '4-1001', accountName: 'Pendapatan Proyek Interior', debit: 0, credit: created.amount }
       ]
     });
@@ -3129,7 +3129,7 @@ function InvoicesModule({ invoices, setInvoices, projects, canCreate, canApprove
       source: 'Invoice Module',
       lines: [
         { accountCode: '1-1002', accountName: 'Bank BCA Operasional (604-088-9921)', debit: remaining, credit: 0 },
-        { accountCode: '1-1201', accountName: 'Piutang Usaha Proyek (Termin)', debit: 0, credit: remaining }
+        { accountCode: '1-1101', accountName: 'Piutang Usaha Proyek (Termin)', debit: 0, credit: remaining }
       ]
     });
 
