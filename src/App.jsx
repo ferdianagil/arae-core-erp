@@ -7245,44 +7245,59 @@ function CompanyLoansModule({ loans, setLoans, canCreate, canApprove, recordJour
 
     setLoans(prev => [created, ...prev]);
 
-    // Persist new kasbon to Supabase
+     setLoans(prev => [created, ...prev]);
+
+    // Persist new company loan to Supabase
     if (supabaseRest) {
       try {
-        await supabaseRest('employee_loans', 'POST', {
+        await supabaseRest('company_loans', 'POST', {
           id: created.id,
-          employee_name: created.employeeName,
-          position: created.position,
-          department: created.department,
-          loan_date: created.loanDate,
-          total_loan: created.totalLoan,
-          tenor_months: created.tenorMonths,
-          monthly_installment: created.monthlyInstallment,
-          paid_installments: created.paidInstallments,
-          reason: created.reason,
+          source_type: created.sourceType,
+          lender_name: created.lenderName,
+          purpose: created.purpose,
+          collateral: created.collateral,
+          disbursement_date: created.disbursementDate,
+          due_date: created.dueDate,
+          principal_amount: created.principalAmount,
+          paid_principal: created.paidPrincipal,
+          interest_rate_percent: created.interestRatePercent,
+          total_interest_paid: created.totalInterestPaid,
+          coa_code: created.coaCode,
           status: created.status,
-          history: created.history || [],
+          payments: created.payments
         });
       } catch (err) {
-        console.error('Supabase POST employee_loans error:', err);
-        showToast(`Gagal simpan kasbon ke Supabase: ${err.message || err}`);
+        console.error('Supabase POST company_loans error:', err);
+        showToast?.(`Gagal simpan pinjaman ke Supabase: ${err.message || err}`);
       }
     }
 
     recordJournalEntry({
-      date: today,
+      date: created.disbursementDate || new Date().toISOString().split('T')[0],
       ref: created.id,
-      description: `Pencairan Kasbon Karyawan a.n. ${created.employeeName}`,
-      source: 'HR Loans Module',
+      description: `Dana Pinjaman / Suntikan Masuk dari ${created.lenderName} (${created.sourceType})`,
+      source: 'Company Financing Module',
       lines: [
-        { accountCode: '1-1202', accountName: 'Piutang Kasbon Karyawan', debit: total, credit: 0 },
-        { accountCode: '1-1002', accountName: 'Bank BCA Operasional (604-088-9921)', debit: 0, credit: total },
+        { accountCode: '1-1002', accountName: 'Bank BCA ACS', debit: amt, credit: 0 },
+        { accountCode: targetAcc.code, accountName: targetAcc.name, debit: 0, credit: amt },
       ]
     });
 
-    setShowLoanModal(false);
-    setLoanForm({ employeeName: '', position: '', department: 'Produksi', totalLoan: '', tenorMonths: 4, reason: '' });
-    showToast(`Kasbon ${created.employeeName} sebesar ${formatIDR(total)} berhasil dicatat & dijurnal.`);
+    setShowNewLoanModal(false);
+    setLoanForm({
+      sourceType: 'Owner',
+      lenderName: '',
+      purpose: '',
+      collateral: '',
+      disbursementDate: new Date().toISOString().split('T')[0],
+      dueDate: '2027-06-30',
+      principalAmount: '',
+      interestRatePercent: 0,
+    });
+    showToast?.(`Dana pinjaman ${created.lenderName} sebesar ${formatIDR(amt)} berhasil dicatat & dijurnal!`);
   };
+
+  const handleRecordRepayment = async (e) => {
   const handleRecordRepayment = async (e) => {
     e.preventDefault();
     if (!payModalLoan) return;
