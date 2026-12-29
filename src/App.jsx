@@ -1640,7 +1640,7 @@ useEffect(() => {
       )}
 
           {activeTab === 'accounting' && (
-            <
+            <<AccountingModule
               coa={coa}
               setCoa={setCoa}
               journals={journals}
