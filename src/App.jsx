@@ -7296,7 +7296,6 @@ function CompanyLoansModule({ loans, setLoans, canCreate, canApprove, recordJour
   };
 
   const handleRecordRepayment = async (e) => {
-  const handleRecordRepayment = async (e) => {
     e.preventDefault();
     if (!payModalLoan) return;
     const pPaid = parseDot(payForm.principalPaid);
