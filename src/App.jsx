@@ -1019,14 +1019,29 @@ useEffect(() => {
     const totalCostCOA = coa
       .filter(c => c.category === 'HPP' || c.category === 'Beban Operasional')
       .reduce((s, c) => s + c.balance, 0);
-    const bankBalanceFromJournals = journals.reduce((sum, j) => {
-      const lines = Array.isArray(j.lines) ? j.lines : [];
-      return sum + lines.reduce((lSum, l) => {
-        if ((l.accountCode || l.account_code) !== '1-1002') return lSum;
-        return lSum + (Number(l.debit) || 0) - (Number(l.credit) || 0);
-      }, 0);
-    }, 0);
-    const bankBalance = bankBalanceFromJournals || (coa.find(c => c.code === '1-1002')?.balance || 0);
+     const bankBalance = bankBalanceFromJournals || (coa.find(c => c.code === '1-1002')?.balance || 0);
+    // Automatically find all Cash & Bank accounts (1-10xx) from COA
+    const bankAccountsSummary = (coa || [])
+      .filter(a => {
+        const code = String(a.code || '');
+        return code.startsWith('1-10') && !a.isHeader;
+      })
+      .map(acc => {
+        const bal = (journals || []).reduce((sum, j) => {
+          const lines = Array.isArray(j.lines) ? j.lines : [];
+          const net = lines.reduce((lSum, l) => {
+            if (String(l.accountCode || l.account_code) !== String(acc.code)) return lSum;
+            return lSum + (Number(l.debit) || 0) - (Number(l.credit) || 0);
+          }, 0);
+          return sum + net;
+        }, 0);
+        return {
+          code: acc.code,
+          name: acc.name,
+          balance: bal || (Number(acc.balance) || 0),
+        };
+      });
+    const totalBankBalance = bankAccountsSummary.reduce((sum, b) => sum + b.balance, 0);
     const total = pcWallets.reduce((s, w) => s + Number(w.balance || w.current_balance || 0), 0);
     const vendorPayable = purchaseOrders.reduce((sum, po) => {
       const unpaid = po.installments.filter(t => t.status !== 'Paid').reduce((a, b) => a + b.amount, 0);
@@ -1051,6 +1066,8 @@ useEffect(() => {
       totalRevenueCOA,
       totalCostCOA,
       bankBalance,
+      bankAccountsSummary,
+      totalBankBalance,
       total,
       totalPettyCash: total,
       vendorPayable,
@@ -1855,17 +1872,33 @@ const getLivePoPaid = (projectId) =>
           </div>
         </div>
       </div>
-        <div className="bg-white p-5 rounded-xl border border-stone-200/80">
-          <div className="flex items-center justify-between text-stone-400 text-xs font-medium mb-2.5">
-            <span>Saldo Bank BCA</span>
-            <Landmark className="w-4 h-4 text-stone-400" />
+        <div className="bg-white p-5 rounded-xl border border-stone-200/80 flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between text-stone-400 text-xs font-medium mb-2.5">
+                <span>Total Saldo Kas & Bank</span>
+                <Landmark className="w-4 h-4 text-stone-400" />
+              </div>
+              <div className="text-lg sm:text-xl font-semibold text-stone-900 font-mono tracking-tight">
+                {formatIDR(kpis.totalBankBalance ?? kpis.bankBalance)}
+              </div>
+            </div>
+            <div className="mt-2.5 pt-2 border-t border-stone-100 space-y-1">
+              {(kpis.bankAccountsSummary || []).map(acc => (
+                <div key={acc.code} className="flex items-center justify-between text-[11px]">
+                  <span className="text-stone-600 truncate pr-2" title={acc.name}>
+                    {acc.name}
+                  </span>
+                  <span className="font-mono font-semibold text-stone-800 whitespace-nowrap">
+                    {formatIDR(acc.balance)}
+                  </span>
+                </div>
+              ))}
+              <div className="pt-1 text-[11px] text-emerald-700 flex items-center gap-1">
+                <ArrowUpRight className="w-3.5 h-3.5" />
+                <span>Terkonsolidasi Jurnal</span>
+              </div>
+            </div>
           </div>
-          <div className="text-lg sm:text-xl font-semibold text-stone-900 font-mono tracking-tight">{formatIDR(kpis.bankBalance)}</div>
-          <div className="mt-2.5 pt-2 border-t border-stone-100 text-[11px] text-emerald-700 flex items-center gap-1">
-            <ArrowUpRight className="w-3.5 h-3.5" />
-            <span>Terkonsolidasi Jurnal</span>
-          </div>
-        </div>
 
         <div className="bg-white p-5 rounded-xl border border-stone-200/80">
           <div className="flex items-center justify-between text-stone-400 text-xs font-medium mb-2.5">
