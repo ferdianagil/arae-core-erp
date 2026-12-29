@@ -7957,7 +7957,7 @@ const handleRecordPayrollDeduction = async (loan) => {
 // 8. AKUNTANSI INTI: COA, JURNAL UMUM & REKONSILIASI REKENING KORAN OTOMATIS
 // ============================================================================
 
-ffunction AccountingModule({ coa, setCoa, journals, setJournals, recordJournalEntry, bankStatements, setBankStatements, canCreate, canApprove, showToast, supabaseRest }) {
+function AccountingModule({ coa, setCoa, journals, setJournals, recordJournalEntry, bankStatements, setBankStatements, canCreate, canApprove, showToast, supabaseRest }) {
   const [subTab, setSubTab] = useState('reconciliation'); // 'coa' | 'journals' | 'reconciliation'
   const [showCoaModal, setShowCoaModal] = useState(false);
   const [newAcc, setNewAcc] = useState({ code: '', name: '', category: 'Beban Operasional', normalBalance: 'Debit' });
