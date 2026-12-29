@@ -1507,7 +1507,7 @@ useEffect(() => {
           )}
 
           {activeTab === 'projects' && (
-            <
+            <<ProjectsModule
               projects={projects}
               setProjects={setProjects}
               spks={spks}
