@@ -1828,57 +1828,61 @@ const getLivePoPaid = (projectId) =>
     <div className="space-y-6">
       {/* TOP KPI CARDS (CLEAN MINIMALIST ARCHITECTURAL STYLE) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-        {/* Total Revenue Card — Combined View (Deal, Revenue/Invoiced, Cash-In) */}
-      <div className="bg-slate-900 text-white rounded-2xl p-5 flex flex-col justify-between gap-3">
-        <div className="flex items-center justify-between text-xs text-slate-400">
-          <span>Total Revenue &amp; Kontrak</span>
-          <TrendingUp className="w-4 h-4" />
-        </div>
+        {/* Total Revenue Card - Combined View (Deal, Revenue/Invoiced, Cash-In) */}
+          <div className="bg-slate-900 text-white rounded-2xl p-5 flex flex-col justify-between gap-3">
+            <div className="flex items-center justify-between text-xs text-slate-200">
+              <span>Total Revenue &amp; Kontrak</span>
+              <TrendingUp className="w-4 h-4 text-emerald-400" />
+            </div>
 
-        <div>
-          <div className="text-[11px] text-slate-400">Omset Deal (Kontrak Proyek)</div>
-          <div className="text-2xl font-bold font-mono">{formatIDR(totalContract)}</div>
-        </div>
+            <div>
+              <div className="text-[11px] text-slate-300 mb-0.5">Omset Deal (Kontrak Proyek)</div>
+              <div className="text-lg sm:text-xl font-bold font-mono text-white tracking-tight">
+                {formatIDR(totalContract)}
+              </div>
+            </div>
 
-        {/* Visual Progress Bar: Kontrak (bg) -> Ditagih (sky) -> Cash-In (amber) */}
-        <div className="space-y-1.5">
-          <div className="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden relative">
-            <div
-              className="h-full bg-sky-500/70 rounded-full transition-all duration-500 absolute left-0 top-0"
-              style={{ width: `${invoicedPct}%` }}
-              title={`Revenue / Ditagih: ${invoicedPct}%`}
-            />
-            <div
-              className="h-full bg-amber-400 rounded-full transition-all duration-500 absolute left-0 top-0"
-              style={{ width: `${Math.min(100, collectedPct)}%` }}
-              title={`Kas Masuk: ${collectedPct}%`}
-            />
-          </div>
-          <div className="flex items-center justify-between text-[10px] text-slate-400">
-            <span className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-sky-500 inline-block" />
-              Ditagih {invoicedPct}%
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-amber-400 inline-block" />
-              Cash-In {collectedPct}%
-            </span>
-          </div>
-        </div>
+            {/* Visual Progress Bar: Kontrak (bg) -> Ditagih (sky) -> Cash-In (amber) */}
+            <div className="space-y-1.5">
+              <div className="w-full h-2.5 bg-slate-700/80 rounded-full overflow-hidden relative">
+                <div
+                  className="h-full bg-sky-400 rounded-full transition-all duration-500 absolute left-0 top-0"
+                  style={{ width: `${invoicedPct}%` }}
+                  title={`Revenue / Ditagih: ${invoicedPct}%`}
+                />
+                <div
+                  className="h-full bg-amber-400 rounded-full transition-all duration-500 absolute left-0 top-0"
+                  style={{ width: `${Math.min(100, collectedPct)}%` }}
+                  title={`Kas Masuk: ${collectedPct}%`}
+                />
+              </div>
+              <div className="flex items-center justify-between text-[11px] text-slate-200">
+                <span className="flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full bg-sky-400 inline-block" />
+                  Ditagih {invoicedPct}%
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full bg-amber-400 inline-block" />
+                  Cash-In {collectedPct}%
+                </span>
+              </div>
+            </div>
 
-        <div className="border-t border-slate-800 pt-2.5 space-y-1.5 text-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-slate-400">Revenue (COA / Ditagih):</span>
-            <span className="text-sky-400 font-semibold font-mono">{formatIDR(recognizedRevenue)}</span>
+            <div className="border-t border-slate-700/80 pt-2.5 space-y-1.5 text-[11px]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-200">Revenue (COA / Ditagih):</span>
+                <span className="text-sky-300 font-semibold font-mono whitespace-nowrap">
+                  {formatIDR(recognizedRevenue)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-200">Kas Masuk (Cash-In):</span>
+                <span className="text-amber-300 font-semibold font-mono whitespace-nowrap">
+                  {formatIDR(totalCollected)} ({collectedPct}%)
+                </span>
+              </div>
+            </div>
           </div>
-          <div className="flex items-center justify-between">
-            <span className="text-slate-400">Kas Masuk (Cash-In):</span>
-            <span className="text-amber-400 font-semibold font-mono">
-              {formatIDR(totalCollected)} ({collectedPct}%)
-            </span>
-          </div>
-        </div>
-      </div>
         <div className="bg-white p-5 rounded-xl border border-stone-200/80 flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between text-stone-400 text-xs font-medium mb-2.5">
