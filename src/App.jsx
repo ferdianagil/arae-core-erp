@@ -81,6 +81,7 @@ const MODULES_LIST = [
   { id: 'invoices', label: 'Invoice Tracker & Cetak A4' },
   { id: 'spk', label: 'SPK Vendor & Cetak A4' },
   { id: 'po', label: 'Purchase Order & Termin Vendor' },
+  { id: 'expenses', label: 'Pengeluaran Operasional, Proyek & Aset' }
   { id: 'petty_cash', label: 'Petty Cash Kantor & Proyek' },
   { id: 'inventory', label: 'Stok Gudang Material' },
   { id: 'company_loans', label: 'Pinjaman & Pendanaan Perusahaan' },
