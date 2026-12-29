@@ -3071,11 +3071,40 @@ const [newProj, setNewProj] = useState({
                   <input type="date" value={editingProject.endDate} onChange={e => setEditingProject({ ...editingProject, endDate: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
                 </div>
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">Status Proyek</label>
-                  <select value={editingProject.status} onChange={e => setEditingProject({ ...editingProject, status: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Status Proyek</label>
+                  <select
+                    value={editingProject.status}
+                    onChange={e => setEditingProject({ ...editingProject, status: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
+                  >
                     <option value="In Progress">In Progress</option>
                     <option value="Completed">Completed</option>
                     <option value="On Hold">On Hold</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Kategori Proyek (COA Pendapatan)</label>
+                <select
+                  value={editingProject.revenueCoa || editingProject.revenue_coa || '4-1001'}
+                  onChange={e => setEditingProject({ ...editingProject, revenueCoa: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
+                >
+                  <option value="4-1001">4-1001 — Jasa Desain Interior</option>
+                  <option value="4-1002">4-1002 — Proyek Build / Konstruksi</option>
+                  <option value="4-1003">4-1003 — Penjualan Furniture & Custom</option>
+                </select>
+              </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Kategori Proyek (COA Pendapatan)</label>
+                  <select
+                    value={newProj.revenueCoa || '4-1001'}
+                    onChange={e => setNewProj({ ...newProj, revenueCoa: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
+                  >
+                    <option value="4-1001">4-1001 — Jasa Desain Interior</option>
+                    <option value="4-1002">4-1002 — Proyek Build / Konstruksi</option>
+                    <option value="4-1003">4-1003 — Penjualan Furniture & Custom</option>
                   </select>
                 </div>
               </div>
