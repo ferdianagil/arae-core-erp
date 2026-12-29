@@ -7957,7 +7957,7 @@ const handleRecordPayrollDeduction = async (loan) => {
 // 8. AKUNTANSI INTI: COA, JURNAL UMUM & REKONSILIASI REKENING KORAN OTOMATIS
 // ============================================================================
 
-function AccountingModule({ coa, setCoa, journals, recordJournalEntry, bankStatements, setBankStatements, canCreate, canApprove, showToast, supabaseRest }) {
+ffunction AccountingModule({ coa, setCoa, journals, setJournals, recordJournalEntry, bankStatements, setBankStatements, canCreate, canApprove, showToast, supabaseRest }) {
   const [subTab, setSubTab] = useState('reconciliation'); // 'coa' | 'journals' | 'reconciliation'
   const [showCoaModal, setShowCoaModal] = useState(false);
   const [newAcc, setNewAcc] = useState({ code: '', name: '', category: 'Beban Operasional', normalBalance: 'Debit' });
@@ -7972,6 +7972,105 @@ function AccountingModule({ coa, setCoa, journals, recordJournalEntry, bankState
     amount: ''
   });
 
+  const [editingJournal, setEditingJournal] = useState(null);
+  const [editJournalForm, setEditJournalForm] = useState({
+    date: '',
+    ref: '',
+    description: '',
+    lines: [],
+  });
+
+  const openEditJournal = (j) => {
+    setEditingJournal(j);
+    setEditJournalForm({
+      date: j.date || new Date().toISOString().split('T')[0],
+      ref: j.ref || '',
+      description: j.description || '',
+      lines: (j.lines || []).map(l => ({
+        accountCode: l.accountCode || l.account_code || '',
+        accountName: l.accountName || l.account_name || '',
+        debit: Number(l.debit) || 0,
+        credit: Number(l.credit) || 0,
+      })),
+    });
+  };
+
+  const handleSaveEditJournal = async (e) => {
+    e.preventDefault();
+    if (!editingJournal) return;
+
+    const totalDebit = editJournalForm.lines.reduce((s, l) => s + (Number(l.debit) || 0), 0);
+    const totalCredit = editJournalForm.lines.reduce((s, l) => s + (Number(l.credit) || 0), 0);
+
+    if (totalDebit <= 0 || totalDebit !== totalCredit) {
+      showToast?.('Jurnal tidak seimbang! Total Debit harus sama dengan Total Kredit.');
+      return;
+    }
+
+    const updatedLines = editJournalForm.lines.map(l => {
+      const acc = (coa || []).find(a => a.code === l.accountCode);
+      return {
+        accountCode: l.accountCode,
+        accountName: acc ? acc.name : l.accountName,
+        debit: Number(l.debit) || 0,
+        credit: Number(l.credit) || 0,
+      };
+    });
+
+    const handleDeleteJournal = async (j) => {
+    if (!j?.id) return;
+    setJournals?.(prev => prev.filter(item => item.id !== j.id));
+
+    if (typeof supabaseRest === 'function') {
+      try {
+        await supabaseRest(
+          'journal_entries',
+          'DELETE',
+          null,
+          `?id=eq.${encodeURIComponent(j.id)}`
+        );
+      } catch (err) {
+        console.error('Supabase DELETE journal_entries error:', err);
+      }
+    }
+
+    showToast?.('Jurnal berhasil dihapus!');
+  };
+    
+    const updatedEntry = {
+      ...editingJournal,
+      date: editJournalForm.date,
+      ref: editJournalForm.ref,
+      description: editJournalForm.description,
+      lines: updatedLines,
+    };
+
+    // 1. Update local state immediately
+    setJournals?.(prev => prev.map(j => (j.id === editingJournal.id ? updatedEntry : j)));
+
+    // 2. Sync to Supabase
+    if (typeof supabaseRest === 'function' && editingJournal.id) {
+      try {
+        await supabaseRest(
+          'journal_entries',
+          'PATCH',
+          {
+            date: updatedEntry.date,
+            ref: updatedEntry.ref,
+            description: updatedEntry.description,
+            lines: updatedEntry.lines,
+          },
+          `?id=eq.${encodeURIComponent(editingJournal.id)}`
+        );
+      } catch (err) {
+        console.error('Supabase PATCH journal_entries error:', err);
+      }
+    }
+
+    setEditingJournal(null);
+    showToast?.('Jurnal berhasil diperbarui!');
+  };
+  
   // Auto-Matching Engine for Bank Statement vs System Journals
   const handleAutoMatchBank = () => {
     let matchedCount = 0;
@@ -8277,7 +8376,23 @@ const [editingCoaCode, setEditingCoaCode] = useState(null);
                     <span className="text-xs text-slate-500">{formatDate(j.date)}</span>
                     <span className="text-xs font-semibold text-slate-900">{j.description}</span>
                   </div>
-                  <span className="text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">{j.source}</span>
+                  <div className="flex items-center gap-2">
+  <span className="text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">{j.source}</span>
+  <button
+    type="button"
+    onClick={() => openEditJournal(j)}
+    className="px-2.5 py-1 rounded-lg border border-amber-200 text-amber-700 hover:bg-amber-50 text-xs font-medium"
+  >
+    Edit
+  </button>
+  <button
+    type="button"
+    onClick={() => handleDeleteJournal(j)}
+    className="px-2.5 py-1 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-medium"
+  >
+    Hapus
+  </button>
+</div>
                 </div>
                 <table className="w-full text-xs">
                   <tbody>
@@ -8455,6 +8570,157 @@ const [editingCoaCode, setEditingCoaCode] = useState(null);
           </div>
         </div>
       )}
+      {editingJournal && (
+  <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+      <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+        <h3 className="text-base font-bold text-slate-900">
+          Edit Jurnal {editingJournal.ref || ''}
+        </h3>
+        <button
+          type="button"
+          onClick={() => setEditingJournal(null)}
+          className="text-slate-400 hover:text-slate-600 font-bold text-lg"
+        >
+          ×
+        </button>
+      </div>
+
+      <form onSubmit={handleSaveEditJournal} className="space-y-4 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="block font-medium text-slate-700 mb-1">Tanggal</label>
+            <input
+              required
+              type="date"
+              value={editJournalForm.date}
+              onChange={e => setEditJournalForm({ ...editJournalForm, date: e.target.value })}
+              className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+            />
+          </div>
+          <div>
+            <label className="block font-medium text-slate-700 mb-1">No. Referensi</label>
+            <input
+              type="text"
+              value={editJournalForm.ref}
+              onChange={e => setEditJournalForm({ ...editJournalForm, ref: e.target.value })}
+              className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="block font-medium text-slate-700 mb-1">Keterangan</label>
+          <input
+            required
+            type="text"
+            value={editJournalForm.description}
+            onChange={e => setEditJournalForm({ ...editJournalForm, description: e.target.value })}
+            className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+          />
+        </div>
+
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <label className="font-semibold text-slate-700">Baris Jurnal (Debit / Kredit)</label>
+            <button
+              type="button"
+              onClick={() =>
+                setEditJournalForm(prev => ({
+                  ...prev,
+                  lines: [...prev.lines, { accountCode: coa[0]?.code || '', accountName: '', debit: 0, credit: 0 }],
+                }))
+              }
+              className="text-emerald-700 font-semibold hover:underline"
+            >
+              + Tambah Baris
+            </button>
+          </div>
+
+          {editJournalForm.lines.map((line, idx) => (
+            <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+              <select
+                value={line.accountCode}
+                onChange={e => {
+                  const next = [...editJournalForm.lines];
+                  next[idx] = { ...next[idx], accountCode: e.target.value };
+                  setEditJournalForm({ ...editJournalForm, lines: next });
+                }}
+                className="col-span-5 px-2.5 py-1.5 border border-slate-300 rounded-lg"
+              >
+                {(coa || []).map(acc => (
+                  <option key={acc.code} value={acc.code}>
+                    {acc.code} — {acc.name}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="number"
+                min="0"
+                placeholder="Debit"
+                value={line.debit}
+                onChange={e => {
+                  const next = [...editJournalForm.lines];
+                  next[idx] = { ...next[idx], debit: Number(e.target.value) || 0 };
+                  setEditJournalForm({ ...editJournalForm, lines: next });
+                }}
+                className="col-span-3 px-2.5 py-1.5 border border-slate-300 rounded-lg font-mono text-right"
+              />
+              <input
+                type="number"
+                min="0"
+                placeholder="Kredit"
+                value={line.credit}
+                onChange={e => {
+                  const next = [...editJournalForm.lines];
+                  next[idx] = { ...next[idx], credit: Number(e.target.value) || 0 };
+                  setEditJournalForm({ ...editJournalForm, lines: next });
+                }}
+                className="col-span-3 px-2.5 py-1.5 border border-slate-300 rounded-lg font-mono text-right"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const next = editJournalForm.lines.filter((_, i) => i !== idx);
+                  setEditJournalForm({ ...editJournalForm, lines: next });
+                }}
+                className="col-span-1 text-rose-500 hover:text-rose-700 font-bold text-center"
+                title="Hapus baris"
+              >
+                ×
+              </button>
+            </div>
+          ))}
+        </div>
+
+        <div className="flex items-center justify-between pt-2 border-t border-slate-200 text-xs font-mono">
+          <span>
+            Total Debit: <strong>{formatIDR(editJournalForm.lines.reduce((s, l) => s + (Number(l.debit) || 0), 0))}</strong>
+          </span>
+          <span>
+            Total Kredit: <strong>{formatIDR(editJournalForm.lines.reduce((s, l) => s + (Number(l.credit) || 0), 0))}</strong>
+          </span>
+        </div>
+
+        <div className="flex justify-end gap-2 pt-2">
+          <button
+            type="button"
+            onClick={() => setEditingJournal(null)}
+            className="px-4 py-2 rounded-xl border border-slate-300 font-semibold text-slate-700"
+          >
+            Batal
+          </button>
+          <button
+            type="submit"
+            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+          >
+            Simpan Perubahan
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+)}
     </div>
   );
 }
