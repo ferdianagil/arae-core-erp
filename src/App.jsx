@@ -8041,7 +8041,7 @@ const [editingJournal, setEditingJournal] = useState(null);
     // 1. Update local state immediately
     setJournals?.(prev => prev.map(j => (j.id === editingJournal.id ? updatedEntry : j)));
 
-    // 2. Sync to Supabase (without 'date' column to avoid 400 error)
+    // 2. Sync to Supabase
     if (typeof supabaseRest === 'function' && editingJournal.id) {
       try {
         await supabaseRest(
