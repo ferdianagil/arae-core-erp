@@ -3095,18 +3095,7 @@ const [newProj, setNewProj] = useState({
                   <option value="4-1003">4-1003 — Penjualan Furniture & Custom</option>
                 </select>
               </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Kategori Proyek (COA Pendapatan)</label>
-                  <select
-                    value={newProj.revenueCoa || '4-1001'}
-                    onChange={e => setNewProj({ ...newProj, revenueCoa: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
-                  >
-                    <option value="4-1001">4-1001 — Jasa Desain Interior</option>
-                    <option value="4-1002">4-1002 — Proyek Build / Konstruksi</option>
-                    <option value="4-1003">4-1003 — Penjualan Furniture & Custom</option>
-                  </select>
-                </div>
+                
               
 
               <div className="pt-2 border-t border-slate-200 space-y-2">
