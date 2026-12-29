@@ -2764,15 +2764,17 @@ const parseDot = (val) => String(val ?? '').replace(/\D/g, '');
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {(selectedProject?.rabCategories || selectedProject?.rab_categories || []).map((cat, idx) => {
-                        const rabList = selectedProject?.rabCategories || selectedProject?.rab_categories || [];
-                        const diff = cat.rab - cat.actual;
-                        const pct = cat.rab > 0 ? ((cat.actual / cat.rab) * 100).toFixed(1) : 0;
-                        const isOver = diff < 0;
-                        const isExpanded = expandedCatIdx === idx;
-                        const allTx = getProjectTransactions(selectedProject);
-                        const catTx = rabList.length <= 1
-                          ? allTx
-                          : allTx.filter(tx => (cat.category || '').toLowerCase().includes((tx.categoryHint || '').toLowerCase().split(' ')[0]));
+                      const rabList = selectedProject?.rabCategories || selectedProject?.rab_categories || [];
+                      const allTx = getProjectTransactions(selectedProject);
+                      const catTx = rabList.length <= 1
+                        ? allTx
+                        : allTx.filter(tx => (cat.category || '').toLowerCase().includes((tx.categoryHint || '').toLowerCase().split(' ')[0]));
+                      const txActual = catTx.reduce((sum, tx) => sum + (Number(tx.amount) || 0), 0);
+                      const catActual = catTx.length > 0 ? txActual : (Number(cat.actual) || 0);
+                      const diff = (Number(cat.rab) || 0) - catActual;
+                      const pct = cat.rab > 0 ? ((catActual / cat.rab) * 100).toFixed(1) : 0;
+                      const isOver = diff < 0;
+                      const isExpanded = expandedCatIdx === idx;
                         return (
                           <React.Fragment key={idx}>
                             <tr
@@ -2789,7 +2791,7 @@ const parseDot = (val) => String(val ?? '').replace(/\D/g, '');
                                 )}
                               </td>
                               <td className="px-5 py-3.5 text-right font-mono text-slate-700">{formatIDR(cat.rab)}</td>
-                              <td className="px-5 py-3.5 text-right font-mono font-semibold text-slate-900">{formatIDR(cat.actual)}</td>
+                              <td className="px-5 py-3.5 text-right font-mono font-semibold text-slate-900">{formatIDR(catActual)}</td>
                               <td className={`px-5 py-3.5 text-right font-mono font-semibold ${isOver ? 'text-rose-600' : 'text-emerald-600'}`}>
                                 {isOver ? `-${formatIDR(Math.abs(diff))}` : formatIDR(diff)}
                               </td>
@@ -2838,9 +2840,12 @@ const parseDot = (val) => String(val ?? '').replace(/\D/g, '');
               <tfoot className="bg-slate-900 text-white font-semibold">
                 {(() => {
                  const rabList = selectedProject?.rabCategories || selectedProject?.rab_categories || [];
-  const sumRab = rabList.reduce((s, c) => s + (Number(c.rab) || 0), 0);
-  const sumAct = rabList.reduce((s, c) => s + (Number(c.actual) || 0), 0);
-                  const sumDiff = sumRab - sumAct;
+                      const allTx = getProjectTransactions(selectedProject);
+                      const sumRab = rabList.reduce((s, c) => s + (Number(c.rab) || 0), 0);
+                      const sumAct = allTx.length > 0
+                        ? allTx.reduce((s, tx) => s + (Number(tx.amount) || 0), 0)
+                        : rabList.reduce((s, c) => s + (Number(c.actual) || 0), 0);
+                      const sumDiff = sumRab - sumAct;
                   return (
                     <tr>
                       <td className="px-5 py-3.5">TOTAL RAB VS REALISASI PROYEK</td>
