@@ -1648,8 +1648,8 @@ useEffect(() => {
               recordJournalEntry={recordJournalEntry}
               bankStatements={bankStatements}
               setBankStatements={setBankStatements}
-              canCreate={canCreate}
-              canApprove={canApprove}
+              canCreate={true}
+              canApprove={true}
               showToast={showToast}
               supabaseRest={supabaseRest}
             />
