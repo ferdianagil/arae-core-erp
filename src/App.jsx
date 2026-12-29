@@ -1485,6 +1485,7 @@ useEffect(() => {
               projects={projects}
               setProjects={setProjects}
               spks={spks}
+              purchaseOrders={purchaseOrders}
               journalEntries={journals}
               clients={clients}
               canCreate={can('projects', 'create')}
@@ -2354,7 +2355,7 @@ function ClientsModule({ clients, setClients, projects, syncClientToSupabase, ca
 // 2. PROYEK & RAB VS REALISASI BIAYA MODULE (DILENGKAPI EDIT & HAPUS PROJECT)
 // ============================================================================
 
-function ProjectsModule({ projects, setProjects, clients, users = [], spks = [], journalEntries = [], canCreate, canEdit, canDelete, showToast, supabaseRest }) {
+function ProjectsModule({ projects, setProjects, clients, users = [], spks = [], purchaseOrders = [], journalEntries = [], canCreate, canEdit, canDelete, showToast, supabaseRest }) {
   const [selectedProjectId, setSelectedProjectId] = useState(projects[0]?.id);
   const [showNewModal, setShowNewModal] = useState(false);
   const [expandedCatIdx, setExpandedCatIdx] = useState(null);
@@ -2397,6 +2398,28 @@ const parseDot = (val) => String(val ?? '').replace(/\D/g, '');
         });
       });
 
+    // Paid Direct-to-Project PO installments for this project
+    (purchaseOrders || [])
+      .filter(po => {
+        const target = po.targetType || po.target_type;
+        const pid = po.projectId || po.project_id;
+        return target === 'Project' && pid === project.id;
+      })
+      .forEach(po => {
+        (po.installments || []).forEach(t => {
+          if (t.status === 'Paid') {
+            items.push({
+              date: t.paidDate || po.poDate || po.po_date || '-',
+              ref: `${po.id}`,
+              desc: `${t.label} — ${po.vendor || 'Supplier'}`,
+              source: 'Purchase Order',
+              categoryHint: 'Material Utama',
+              amount: Number(t.amount) || 0,
+            });
+          }
+        });
+      });
+    
     // Any other journal entries mentioning this project's ID (optional PO/Petty Cash)
     (journalEntries || [])
       .filter(j => {
