@@ -1644,11 +1644,12 @@ useEffect(() => {
               coa={coa}
               setCoa={setCoa}
               journals={journals}
+              setJournals={setJournals}
               recordJournalEntry={recordJournalEntry}
               bankStatements={bankStatements}
               setBankStatements={setBankStatements}
-              canCreate={can('accounting', 'create')}
-              canApprove={can('accounting', 'approve')}
+              canCreate={canCreate}
+              canApprove={canApprove}
               showToast={showToast}
               supabaseRest={supabaseRest}
             />
@@ -7957,7 +7958,19 @@ const handleRecordPayrollDeduction = async (loan) => {
 // 8. AKUNTANSI INTI: COA, JURNAL UMUM & REKONSILIASI REKENING KORAN OTOMATIS
 // ============================================================================
 
-function AccountingModule({ coa, setCoa, journals, setJournals, recordJournalEntry, bankStatements, setBankStatements, canCreate, canApprove, showToast, supabaseRest }) {
+function AccountingModule({
+  coa,
+  setCoa,
+  journals,
+  setJournals,
+  recordJournalEntry,
+  bankStatements,
+  setBankStatements,
+  canCreate,
+  canApprove,
+  showToast,
+  supabaseRest,
+}) {
   const [subTab, setSubTab] = useState('reconciliation'); // 'coa' | 'journals' | 'reconciliation'
   const [showCoaModal, setShowCoaModal] = useState(false);
   const [newAcc, setNewAcc] = useState({ code: '', name: '', category: 'Beban Operasional', normalBalance: 'Debit' });
