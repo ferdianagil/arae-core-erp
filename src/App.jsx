@@ -1640,7 +1640,7 @@ useEffect(() => {
       )}
 
           {activeTab === 'accounting' && (
-            <AccountingModule
+            <
               coa={coa}
               setCoa={setCoa}
               journals={journals}
@@ -7972,7 +7972,7 @@ function AccountingModule({ coa, setCoa, journals, setJournals, recordJournalEnt
     amount: ''
   });
 
-  const [editingJournal, setEditingJournal] = useState(null);
+const [editingJournal, setEditingJournal] = useState(null);
   const [editJournalForm, setEditJournalForm] = useState({
     date: '',
     ref: '',
@@ -8017,7 +8017,41 @@ function AccountingModule({ coa, setCoa, journals, setJournals, recordJournalEnt
       };
     });
 
-    const handleDeleteJournal = async (j) => {
+    const updatedEntry = {
+      ...editingJournal,
+      date: editJournalForm.date,
+      ref: editJournalForm.ref,
+      description: editJournalForm.description,
+      lines: updatedLines,
+    };
+
+    // 1. Update local state immediately
+    setJournals?.(prev => prev.map(j => (j.id === editingJournal.id ? updatedEntry : j)));
+
+    // 2. Sync to Supabase (without 'date' column to avoid 400 error)
+    if (typeof supabaseRest === 'function' && editingJournal.id) {
+      try {
+        await supabaseRest(
+          'journal_entries',
+          'PATCH',
+          {
+            ref: updatedEntry.ref,
+            description: updatedEntry.description,
+            lines: updatedEntry.lines,
+          },
+          `?id=eq.${encodeURIComponent(editingJournal.id)}`
+        );
+      } catch (err) {
+        console.error('Supabase PATCH journal_entries error:', err);
+      }
+    }
+
+    setEditingJournal(null);
+    showToast?.('Jurnal berhasil diperbarui!');
+  };
+
+  // Placed OUTSIDE handleSaveEditJournal so the Hapus button can call it:
+  const handleDeleteJournal = async (j) => {
     if (!j?.id) return;
     setJournals?.(prev => prev.filter(item => item.id !== j.id));
 
@@ -8035,40 +8069,6 @@ function AccountingModule({ coa, setCoa, journals, setJournals, recordJournalEnt
     }
 
     showToast?.('Jurnal berhasil dihapus!');
-  };
-    
-    const updatedEntry = {
-      ...editingJournal,
-      date: editJournalForm.date,
-      ref: editJournalForm.ref,
-      description: editJournalForm.description,
-      lines: updatedLines,
-    };
-
-    // 1. Update local state immediately
-    setJournals?.(prev => prev.map(j => (j.id === editingJournal.id ? updatedEntry : j)));
-
-    // 2. Sync to Supabase
-    if (typeof supabaseRest === 'function' && editingJournal.id) {
-      try {
-        await supabaseRest(
-          'journal_entries',
-          'PATCH',
-          {
-            date: updatedEntry.date,
-            ref: updatedEntry.ref,
-            description: updatedEntry.description,
-            lines: updatedEntry.lines,
-          },
-          `?id=eq.${encodeURIComponent(editingJournal.id)}`
-        );
-      } catch (err) {
-        console.error('Supabase PATCH journal_entries error:', err);
-      }
-    }
-
-    setEditingJournal(null);
-    showToast?.('Jurnal berhasil diperbarui!');
   };
   
   // Auto-Matching Engine for Bank Statement vs System Journals
