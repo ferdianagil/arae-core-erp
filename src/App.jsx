@@ -3167,7 +3167,7 @@ const [newProj, setNewProj] = useState({
               </div>
             </form>
           </div>
-        </div>
+      
       )}
     </div>
   );
