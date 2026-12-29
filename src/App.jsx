@@ -8573,7 +8573,18 @@ const [editingCoaCode, setEditingCoaCode] = useState(null);
               </div>
               <div>
                 <label className="block font-medium mb-1">Nominal (Rp)</label>
-                <input required type="number" placeholder="8000000" value={jrnForm.amount} onChange={e => setJrnForm({ ...jrnForm, amount: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+                <input
+  required
+  type="text"
+  inputMode="numeric"
+  placeholder="8.000.000"
+  value={jrnForm.amount ? Number(jrnForm.amount).toLocaleString('id-ID') : ''}
+  onChange={e => {
+    const raw = e.target.value.replace(/\D/g, '');
+    setJrnForm({ ...jrnForm, amount: raw });
+  }}
+  className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
+/>
               </div>
               <div className="flex justify-end gap-2 pt-3">
                 <button type="button" onClick={() => setShowJournalModal(false)} className="px-4 py-2 rounded-xl border border-slate-300">Batal</button>
