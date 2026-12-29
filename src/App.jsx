@@ -1507,7 +1507,7 @@ useEffect(() => {
           )}
 
           {activeTab === 'projects' && (
-            <ProjectsModule
+            <
               projects={projects}
               setProjects={setProjects}
               spks={spks}
@@ -2426,9 +2426,10 @@ function ProjectsModule({ projects, setProjects, clients, users = [], spks = [],
 };
 const parseDot = (val) => String(val ?? '').replace(/\D/g, '');
   const [rabInputMode, setRabInputMode] = useState('detail'); // 'global' | 'detail'
-  const [newProj, setNewProj] = useState({
+const [newProj, setNewProj] = useState({
     name: '', clientId: clients[0]?.id || '', client: clients[0]?.name || '', clientAddress: clients[0]?.address || '', contractValue: '',
     siteAdmin: users[0]?.name || '',
+    revenueCoa: '4-1001',
     rabGlobal: '',
     rabMaterial: '', rabFinishing: '', rabTukang: '', rabMep: '', rabOps: ''
   });
@@ -2524,6 +2525,7 @@ const parseDot = (val) => String(val ?? '').replace(/\D/g, '');
     progress: Number(p.progress) || 0,
     status: p.status || 'In Progress',
     site_admin: p.siteAdmin || '',
+    revenue_coa: p.revenueCoa || p.revenue_coa || '4-1001',
     rab_categories: p.rabCategories || [],
   });
 
@@ -2551,6 +2553,7 @@ const parseDot = (val) => String(val ?? '').replace(/\D/g, '');
       progress: 5,
       status: 'In Progress',
       siteAdmin: newProj.siteAdmin || '',
+      revenueCoa: newProj.revenueCoa || '4-1001',
       rabCategories,
     };
 
@@ -2901,19 +2904,32 @@ const parseDot = (val) => String(val ?? '').replace(/\D/g, '');
 />
                 </div>
               </div>
-              <div>
-    <label className="block text-xs font-medium text-slate-700 mb-1">Admin Lapangan</label>
-    <select
-      value={newProj.siteAdmin}
-      onChange={e => setNewProj({ ...newProj, siteAdmin: e.target.value })}
-      className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
-    >
-      <option value="">-- Pilih Admin Lapangan --</option>
-      {users.map(u => (
-        <option key={u.id || u.email} value={u.name}>{u.name}</option>
-      ))}
-    </select>
-  </div>
+        <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Admin Lapangan</label>
+                  <select
+                    value={newProj.siteAdmin}
+                    onChange={e => setNewProj({ ...newProj, siteAdmin: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
+                  >
+                    <option value="">-- Pilih Admin Lapangan --</option>
+                    {users.map(u => (
+                      <option key={u.id || u.email} value={u.name}>{u.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Kategori Proyek (COA Pendapatan)</label>
+                  <select
+                    value={newProj.revenueCoa || '4-1001'}
+                    onChange={e => setNewProj({ ...newProj, revenueCoa: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
+                  >
+                    <option value="4-1001">4-1001 — Jasa Desain Interior</option>
+                    <option value="4-1002">4-1002 — Proyek Build / Konstruksi</option>
+                    <option value="4-1003">4-1003 — Penjualan Furniture & Custom</option>
+                  </select>
+                </div>
+              </div>
               {!newProj.clientId && (
                 <div>
                   <label className="block font-medium text-slate-700 mb-1">Nama Klien Manual</label>
