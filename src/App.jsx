@@ -3107,7 +3107,7 @@ const [newProj, setNewProj] = useState({
                     <option value="4-1003">4-1003 — Penjualan Furniture & Custom</option>
                   </select>
                 </div>
-              </div>
+              
 
               <div className="pt-2 border-t border-slate-200 space-y-2">
                 <div className="flex items-center justify-between">
@@ -3167,7 +3167,7 @@ const [newProj, setNewProj] = useState({
               </div>
             </form>
           </div>
-      
+      </div>
       )}
     </div>
   );
