@@ -2929,7 +2929,7 @@ const [newProj, setNewProj] = useState({
                     <option value="4-1003">4-1003 — Penjualan Furniture & Custom</option>
                   </select>
                 </div>
-              </div>
+    
               {!newProj.clientId && (
                 <div>
                   <label className="block font-medium text-slate-700 mb-1">Nama Klien Manual</label>
