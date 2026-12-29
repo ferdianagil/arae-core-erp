@@ -7245,8 +7245,6 @@ function CompanyLoansModule({ loans, setLoans, canCreate, canApprove, recordJour
 
     setLoans(prev => [created, ...prev]);
 
-     setLoans(prev => [created, ...prev]);
-
     // Persist new company loan to Supabase
     if (supabaseRest) {
       try {
