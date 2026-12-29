@@ -1019,7 +1019,14 @@ useEffect(() => {
     const totalCostCOA = coa
       .filter(c => c.category === 'HPP' || c.category === 'Beban Operasional')
       .reduce((s, c) => s + c.balance, 0);
-     const bankBalance = bankBalanceFromJournals || (coa.find(c => c.code === '1-1002')?.balance || 0);
+    const bankBalanceFromJournals = journals.reduce((sum, j) => {
+      const lines = Array.isArray(j.lines) ? j.lines : [];
+      return sum + lines.reduce((lSum, l) => {
+        if ((l.accountCode || l.account_code) !== '1-1002') return lSum;
+        return lSum + (Number(l.debit) || 0) - (Number(l.credit) || 0);
+      }, 0);
+    }, 0);
+    const bankBalance = bankBalanceFromJournals || (coa.find(c => c.code === '1-1002')?.balance || 0);
     // Automatically find all Cash & Bank accounts (1-10xx) from COA
     const bankAccountsSummary = (coa || [])
       .filter(a => {
