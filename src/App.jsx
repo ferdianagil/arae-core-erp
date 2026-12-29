@@ -81,6 +81,7 @@ const MODULES_LIST = [
   { id: 'invoices', label: 'Invoice Tracker & Cetak A4' },
   { id: 'spk', label: 'SPK Vendor & Cetak A4' },
   { id: 'po', label: 'Purchase Order & Termin Vendor' },
+  { id: 'expenses', label: 'Pengeluaran', icon: Wallet },
   { id: 'petty_cash', label: 'Petty Cash Kantor & Proyek' },
   { id: 'inventory', label: 'Stok Gudang Material' },
   { id: 'company_loans', label: 'Pinjaman & Pendanaan Perusahaan' },
@@ -1562,7 +1563,19 @@ useEffect(() => {
             supabaseRest={supabaseRest}
           />
         )}
-
+{activeTab === 'expenses' && (
+          <ExpensesModule
+            projects={projects}
+            setProjects={setProjects}
+            coa={coa}
+            journals={journals}
+            setJournals={setJournals}
+            canCreate={can('po', 'create')}
+            recordJournalEntry={recordJournalEntry}
+            showToast={showToast}
+            supabaseRest={supabaseRest}
+          />
+        )}
           {activeTab === 'inventory' && (
             <InventoryModule
             inventory={inventory}
@@ -6280,6 +6293,490 @@ const openEditPo = (po) => {
                 Konfirmasi Bayar
               </button>
             </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// MODUL PENGELUARAN LANGSUNG (OPERASIONAL, PROYEK & ASET / CICILAN)
+// ============================================================================
+function ExpensesModule({
+  projects = [],
+  setProjects,
+  coa = [],
+  journals = [],
+  setJournals,
+  canCreate = true,
+  recordJournalEntry,
+  showToast,
+  supabaseRest,
+}) {
+  const [showModal, setShowModal] = useState(false);
+  const [form, setForm] = useState({
+    date: new Date().toISOString().split('T')[0],
+    payee: '',
+    description: '',
+    amount: '',
+    categoryType: 'Operational', // Operational | Project | Asset
+    expenseAccountCode: '6-1001',
+    paymentType: 'Full', // Full | Installment
+    downPayment: '',
+    bankCode: '1-1002',
+    projectId: projects[0]?.id || '',
+  });
+
+  // Load relevant COA accounts (Asset 1-2xxx, HPP 5-xxxx, Operational 6-xxxx)
+  const assetAccounts = (coa || []).filter(a => String(a.code || '').startsWith('1-2'));
+  const hppAccounts = (coa || []).filter(a => String(a.code || '').startsWith('5-'));
+  const opAccounts = (coa || []).filter(a => String(a.code || '').startsWith('6-'));
+
+  const fallbackOp = [
+    { code: '6-1001', name: 'Beban Gaji & Tunjangan' },
+    { code: '6-1002', name: 'Beban Listrik, Air & Internet' },
+    { code: '6-1003', name: 'Beban ATK & Perlengkapan Kantor' },
+    { code: '6-1004', name: 'Beban Pemeliharaan (Service Motor, AC, dll)' },
+    { code: '6-1005', name: 'Beban Transportasi & Bensin' },
+    { code: '6-1006', name: 'Beban Sewa Kantor / Workshop' },
+  ];
+  const fallbackHpp = [
+    { code: '5-1001', name: 'HPP Material & Bahan Baku Proyek' },
+    { code: '5-1002', name: 'HPP Upah Tukang & Subkontraktor (SPK)' },
+  ];
+  const fallbackAsset = [
+    { code: '1-2001', name: 'Aset Tetap — Peralatan Kantor & Gadget' },
+    { code: '1-2002', name: 'Aset Tetap — Kendaraan Operasional' },
+    { code: '1-2003', name: 'Aset Tetap — Mesin & Peralatan Workshop / AC' },
+  ];
+
+  const getAccountOptions = () => {
+    if (form.categoryType === 'Asset') return assetAccounts.length > 0 ? assetAccounts : fallbackAsset;
+    if (form.categoryType === 'Project') return hppAccounts.length > 0 ? hppAccounts : fallbackHpp;
+    return opAccounts.length > 0 ? opAccounts : fallbackOp;
+  };
+  const accountOptions = getAccountOptions();
+
+  // Show journals created by this module
+  const expenseJournals = (journals || []).filter(j => j.source === 'Pengeluaran Module');
+  const totalExpenses = expenseJournals.reduce((sum, j) => {
+    const debitLine = (j.lines || []).find(l => Number(l.debit) > 0);
+    return sum + (Number(debitLine?.debit) || 0);
+  }, 0);
+
+  const handleCategoryChange = (nextType) => {
+    let defaultCode = '6-1001';
+    if (nextType === 'Asset') defaultCode = assetAccounts[0]?.code || '1-2001';
+    if (nextType === 'Project') defaultCode = hppAccounts[0]?.code || '5-1001';
+    if (nextType === 'Operational') defaultCode = opAccounts[0]?.code || '6-1001';
+    setForm(prev => ({ ...prev, categoryType: nextType, expenseAccountCode: defaultCode }));
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    const amount = Number(String(form.amount).replace(/\D/g, '')) || 0;
+    if (amount <= 0) {
+      showToast?.('Nominal pengeluaran harus lebih dari 0.');
+      return;
+    }
+
+    const dp =
+      form.paymentType === 'Installment'
+        ? Math.min(amount, Number(String(form.downPayment).replace(/\D/g, '')) || 0)
+        : amount;
+    const remainingDebt = Math.max(0, amount - dp);
+
+    const expAcc =
+      accountOptions.find(a => a.code === form.expenseAccountCode) || accountOptions[0];
+    const selectedBank = resolveBankAccount(coa, form.bankCode);
+    const refId = `EXP-${Date.now().toString().slice(-6)}`;
+    const projectTag =
+      form.categoryType === 'Project' && form.projectId ? ` [${form.projectId}]` : '';
+    const paymentTag =
+      form.paymentType === 'Installment'
+        ? ` [Cicilan — DP ${formatIDR(dp)}, Hutang ${formatIDR(remainingDebt)}]`
+        : ` (${selectedBank.name})`;
+    const descText = `${form.description || 'Pengeluaran Langsung'}${
+      form.payee ? ` — ${form.payee}` : ''
+    }${projectTag}${paymentTag}`;
+
+    // Build balanced journal lines
+    const lines = [
+      {
+        accountCode: expAcc.code,
+        accountName: expAcc.name,
+        debit: amount,
+        credit: 0,
+      },
+    ];
+    if (dp > 0) {
+      lines.push({
+        accountCode: selectedBank.code,
+        accountName: selectedBank.name,
+        debit: 0,
+        credit: dp,
+      });
+    }
+    if (remainingDebt > 0) {
+      lines.push({
+        accountCode: '2-1002',
+        accountName: 'Hutang Pembelian / Cicilan Aset',
+        debit: 0,
+        credit: remainingDebt,
+      });
+    }
+
+    // 1. Post to General Journal (COA, Jurnal & Bank + Laporan & SPT)
+    if (typeof recordJournalEntry === 'function') {
+      recordJournalEntry({
+        date: form.date,
+        ref: refId,
+        description: descText,
+        source: 'Pengeluaran Module',
+        lines,
+      });
+    }
+
+    // 2. If allocated to a Project, update Realisasi Aktual in Proyek & RAB + Supabase
+    if (form.categoryType === 'Project' && form.projectId && typeof setProjects === 'function') {
+      let updatedCatsForDb = null;
+      setProjects(prev =>
+        prev.map(p => {
+          if (p.id !== form.projectId) return p;
+          const cats = p.rabCategories || p.rab_categories || [];
+          const updatedCats = cats.map((c, idx) =>
+            idx === 0 ? { ...c, actual: (Number(c.actual) || 0) + amount } : c
+          );
+          updatedCatsForDb = updatedCats;
+          return { ...p, rabCategories: updatedCats };
+        })
+      );
+
+      if (typeof supabaseRest === 'function' && updatedCatsForDb) {
+        try {
+          await supabaseRest(
+            'projects',
+            'PATCH',
+            { rab_categories: updatedCatsForDb },
+            `?id=eq.${encodeURIComponent(form.projectId)}`
+          );
+        } catch (err) {
+          console.error('Supabase PATCH project actual error:', err);
+        }
+      }
+    }
+
+    setShowModal(false);
+    setForm({
+      date: new Date().toISOString().split('T')[0],
+      payee: '',
+      description: '',
+      amount: '',
+      categoryType: 'Operational',
+      expenseAccountCode: opAccounts[0]?.code || '6-1001',
+      paymentType: 'Full',
+      downPayment: '',
+      bankCode: '1-1002',
+      projectId: projects[0]?.id || '',
+    });
+    showToast?.(`Pengeluaran ${refId} berhasil dicatat!`);
+  };
+
+  const handleDeleteExpense = async (j) => {
+    if (!j?.id) return;
+    if (!window.confirm(`Hapus pengeluaran "${j.description}"?`)) return;
+
+    setJournals?.(prev => prev.filter(item => item.id !== j.id));
+    if (typeof supabaseRest === 'function') {
+      try {
+        await supabaseRest(
+          'journal_entries',
+          'DELETE',
+          null,
+          `?id=eq.${encodeURIComponent(j.id)}`
+        );
+      } catch (err) {
+        console.error('Supabase DELETE expense journal error:', err);
+      }
+    }
+    showToast?.('Catatan pengeluaran berhasil dihapus.');
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-lg font-bold text-slate-900">
+            Pengeluaran Operasional, Proyek & Aset
+          </h3>
+          <p className="text-xs text-slate-500">
+            Catat gaji, ATK, listrik, internet, service motor/AC, hingga pembelian aset/gadget (tunai atau cicilan)
+          </p>
+        </div>
+        <div className="flex items-center gap-3">
+          <div className="text-right">
+            <div className="text-[11px] text-slate-500">Total Pengeluaran Tercatat</div>
+            <div className="text-base font-bold font-mono text-rose-600">
+              {formatIDR(totalExpenses)}
+            </div>
+          </div>
+          {canCreate && (
+            <button
+              type="button"
+              onClick={() => setShowModal(true)}
+              className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold text-sm shadow-sm"
+            >
+              + Catat Pengeluaran
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs text-left">
+            <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase text-[11px]">
+              <tr>
+                <th className="px-4 py-3">Tanggal</th>
+                <th className="px-4 py-3">Keterangan / Penerima</th>
+                <th className="px-4 py-3">Akun Beban / Aset</th>
+                <th className="px-4 py-3">Pembayaran</th>
+                <th className="px-4 py-3 text-right">Nominal</th>
+                <th className="px-4 py-3 text-center">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {expenseJournals.length === 0 ? (
+                <tr>
+                  <td colSpan="6" className="px-4 py-8 text-center text-slate-400">
+                    Belum ada pengeluaran yang dicatat.
+                  </td>
+                </tr>
+              ) : (
+                expenseJournals.map(j => {
+                  const debitLine = (j.lines || []).find(l => Number(l.debit) > 0);
+                  const creditLines = (j.lines || []).filter(l => Number(l.credit) > 0);
+                  return (
+                    <tr key={j.id} className="hover:bg-slate-50/70">
+                      <td className="px-4 py-3 whitespace-nowrap font-mono text-slate-600">
+                        {j.date}
+                      </td>
+                      <td className="px-4 py-3 font-medium text-slate-900">
+                        {j.description}
+                      </td>
+                      <td className="px-4 py-3 text-slate-600">
+                        {debitLine
+                          ? `${debitLine.accountCode} — ${debitLine.accountName}`
+                          : '-'}
+                      </td>
+                      <td className="px-4 py-3 text-slate-600">
+                        {creditLines.length > 0
+                          ? creditLines.map(c => c.accountName).join(' + ')
+                          : '-'}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono font-bold text-rose-600 whitespace-nowrap">
+                        {formatIDR(debitLine?.debit || 0)}
+                      </td>
+                      <td className="px-4 py-3 text-center">
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteExpense(j)}
+                          className="px-2.5 py-1 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 font-medium"
+                        >
+                          Hapus
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {showModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-lg p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <h3 className="text-base font-bold text-slate-900">
+                Catat Pengeluaran / Pembelian Aset
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowModal(false)}
+                className="text-slate-400 hover:text-slate-600 font-bold text-lg"
+              >
+                ×
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmit} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Jenis Pengeluaran</label>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { id: 'Operational', label: 'Operasional' },
+                    { id: 'Project', label: 'Proyek (RAB)' },
+                    { id: 'Asset', label: 'Aset / Gadget' },
+                  ].map(opt => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => handleCategoryChange(opt.id)}
+                      className={`py-2 px-2 rounded-xl border font-semibold transition-colors ${
+                        form.categoryType === opt.id
+                          ? 'bg-slate-900 text-white border-slate-900'
+                          : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Tanggal</label>
+                  <input
+                    required
+                    type="date"
+                    value={form.date}
+                    onChange={e => setForm({ ...form, date: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Total Harga / Nominal (Rp)</label>
+                  <input
+                    required
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="1.500.000"
+                    value={formatDot(form.amount)}
+                    onChange={e => setForm({ ...form, amount: parseDot(e.target.value) })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">
+                  Akun COA ({form.categoryType === 'Asset' ? 'Aset Tetap' : form.categoryType === 'Project' ? 'HPP Proyek' : 'Beban Operasional'})
+                </label>
+                <select
+                  value={form.expenseAccountCode}
+                  onChange={e => setForm({ ...form, expenseAccountCode: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+                >
+                  {accountOptions.map(acc => (
+                    <option key={acc.code} value={acc.code}>
+                      {acc.code} — {acc.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {form.categoryType === 'Project' && (
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Pilih Proyek</label>
+                  <select
+                    value={form.projectId}
+                    onChange={e => setForm({ ...form, projectId: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+                  >
+                    {projects.map(p => (
+                      <option key={p.id} value={p.id}>
+                        {p.id} — {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">
+                  Dibayarkan Kepada (Toko / Vendor / Karyawan)
+                </label>
+                <input
+                  type="text"
+                  placeholder="Contoh: PLN / Bengkel Motor / iBox / Karyawan"
+                  value={form.payee}
+                  onChange={e => setForm({ ...form, payee: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+                />
+              </div>
+
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Keterangan</label>
+                <input
+                  required
+                  type="text"
+                  placeholder={
+                    form.categoryType === 'Asset'
+                      ? 'Contoh: Beli iPad Air untuk presentasi klien'
+                      : 'Contoh: Gaji Desember / Service AC / ATK Kantor'
+                  }
+                  value={form.description}
+                  onChange={e => setForm({ ...form, description: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Metode Pembayaran</label>
+                  <select
+                    value={form.paymentType}
+                    onChange={e => setForm({ ...form, paymentType: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+                  >
+                    <option value="Full">Lunas / Tunai (Penuh)</option>
+                    <option value="Installment">Cicilan / Kredit (DP + Hutang)</option>
+                  </select>
+                </div>
+                {form.paymentType === 'Installment' && (
+                  <div>
+                    <label className="block font-medium text-slate-700 mb-1">
+                      DP Dibayar Sekarang (Rp)
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="0 (jika tanpa DP)"
+                      value={formatDot(form.downPayment)}
+                      onChange={e => setForm({ ...form, downPayment: parseDot(e.target.value) })}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
+                    />
+                  </div>
+                )}
+              </div>
+
+              <BankSelect
+                coa={coa}
+                value={form.bankCode}
+                onChange={val => setForm({ ...form, bankCode: val })}
+                label="Sumber Dana Bank / Kas (Untuk Pembayaran / DP)"
+              />
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowModal(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-300 font-semibold text-slate-700"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                >
+                  Simpan Pengeluaran
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
