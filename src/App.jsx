@@ -3607,7 +3607,7 @@ onClick={() => {
         </div>
       </div>
 
-     {/* Modal Pilih Rekening Bank & Opsional Potongan PPh */}
+    {/* Modal Pilih Rekening Bank & Opsional Potongan PPh */}
       {payModalInvoice && (() => {
         const remaining = (payModalInvoice.amount || 0) - (payModalInvoice.paidAmount || 0);
         const rawVal = Math.max(0, Number(pphDeduction) || 0);
@@ -3615,7 +3615,8 @@ onClick={() => {
           remaining,
           pphMode === 'percent' ? Math.round((remaining * rawVal) / 100) : rawVal
         );
-        const netReceived = remaining - pphVal;
+        const ppnVal = ppnEnabled ? Math.round(remaining * 0.11) : 0;
+        const netReceived = remaining + ppnVal - pphVal;
         return (
           <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
             <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md p-6 space-y-4">
@@ -3630,6 +3631,28 @@ onClick={() => {
                 onChange={setSelectedBankCode}
                 label="Pilih Rekening Bank Tujuan"
               />
+
+              {/* Tambahan Checkbox PPN 11% */}
+              <label className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">
+                <div className="flex items-center gap-2.5">
+                  <input
+                    type="checkbox"
+                    checked={ppnEnabled}
+                    onChange={(e) => setPpnEnabled(e.target.checked)}
+                    className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                  />
+                  <div>
+                    <div className="text-xs font-semibold text-slate-800">Tambah PPN 11%</div>
+                    <div className="text-[11px] text-slate-500">Masuk ke 2-1101 - PPN Keluaran</div>
+                  </div>
+                </div>
+                {ppnEnabled && (
+                  <span className="text-xs font-mono font-semibold text-emerald-700">
+                    +{formatIDR(ppnVal)}
+                  </span>
+                )}
+              </label>
+
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
                   <label className="block text-xs font-semibold text-slate-600">
@@ -3661,9 +3684,11 @@ onClick={() => {
                   onChange={e => setPphDeduction(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
-                {pphVal > 0 && (
+                {(pphVal > 0 || ppnVal > 0) && (
                   <p className="text-[11px] text-emerald-700 font-medium pt-0.5">
-                    Potongan PPh: <strong className="font-mono">{formatIDR(pphVal)}</strong> · Dana bersih diterima di bank: <strong className="font-mono">{formatIDR(netReceived)}</strong>
+                    {ppnVal > 0 && <>PPN 11%: <strong className="font-mono">+{formatIDR(ppnVal)}</strong> · </>}
+                    {pphVal > 0 && <>Potongan PPh: <strong className="font-mono">-{formatIDR(pphVal)}</strong> · </>}
+                    Dana bersih diterima di bank: <strong className="font-mono">{formatIDR(netReceived)}</strong>
                   </p>
                 )}
               </div>
@@ -3673,13 +3698,14 @@ onClick={() => {
                     setPayModalInvoice(null);
                     setPphDeduction('');
                     setPphMode('percent');
+                    setPpnEnabled(false);
                   }}
                   className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700"
                 >
                   Batal
                 </button>
                 <button
-                  onClick={() => handleMarkPaid(payModalInvoice, selectedBankCode, pphDeduction, pphMode)}
+                  onClick={() => handleMarkPaid(payModalInvoice, selectedBankCode, pphDeduction, pphMode, ppnEnabled)}
                   className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
                 >
                   Konfirmasi Lunas
