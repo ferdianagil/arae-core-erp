@@ -7633,6 +7633,18 @@ function CompanyLoansModule({ loans, setLoans, canCreate, canApprove, recordJour
                   <label className="block font-medium text-slate-700 mb-1">Bunga / Sewa Modal (% per tahun)</label>
                   <input type="number" step="0.1" value={loanForm.interestRatePercent} onChange={e => setLoanForm({ ...loanForm, interestRatePercent: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
                 </div>
+                <div>
+  <label className="block text-xs font-semibold text-slate-700 mb-1">Rekening Penerima Dana</label>
+  <select
+    value={loanForm.bankCode}
+    onChange={(e) => setLoanForm({ ...loanForm, bankCode: e.target.value })}
+    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
+  >
+    {BANK_ACCOUNTS.map(b => (
+      <option key={b.code} value={b.code}>{b.code} — {b.name}</option>
+    ))}
+  </select>
+</div>
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setShowNewLoanModal(false)} className="px-4 py-2 rounded-xl border border-slate-300">Batal</button>
@@ -7682,6 +7694,18 @@ function CompanyLoansModule({ loans, setLoans, canCreate, canApprove, recordJour
                 <label className="block font-medium text-slate-700 mb-1">Catatan Pembayaran</label>
                 <input type="text" placeholder="Contoh: Angsuran bulanan via transfer BCA" value={payForm.notes} onChange={e => setPayForm({ ...payForm, notes: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
               </div>
+              <div>
+  <label className="block text-xs font-semibold text-slate-700 mb-1">Bayar Dari Rekening</label>
+  <select
+    value={payForm.bankCode}
+    onChange={(e) => setPayForm({ ...payForm, bankCode: e.target.value })}
+    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
+  >
+    {BANK_ACCOUNTS.map(b => (
+      <option key={b.code} value={b.code}>{b.code} — {b.name}</option>
+    ))}
+  </select>
+</div>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setPayModalLoan(null)} className="px-4 py-2 rounded-xl border border-slate-300">Batal</button>
                 <button type="submit" className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">Posting Pembayaran</button>
