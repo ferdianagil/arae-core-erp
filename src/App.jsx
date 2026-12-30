@@ -2054,14 +2054,21 @@ const getLivePoPaid = (projectId) =>
 
           <div className="space-y-4">
             
-            {projects.map(proj => {
-             const rabList = proj.rabCategories || proj.rab_categories || [];
-const totalRab = rabList.reduce((s, c) => s + (Number(c.rab) || 0), 0);
-const staticActual = rabList.reduce((s, c) => s + (Number(c.actual) || 0), 0);
-const liveRealisasi = getLiveSpkPaid(proj.id) + getLivePoPaid(proj.id);
-const totalActual = Math.max(staticActual, liveRealisasi);
-const pct = totalRab > 0 ? Math.round((totalActual / totalRab) * 100) : 0;
-const estMargin = (Number(proj.contractValue ?? proj.contract_value) || 0) - totalActual;
+         {projects.map(proj => {
+              const rabList = proj.rabCategories || proj.rab_categories || [];
+              const totalRab = rabList.reduce((s, c) => s + (Number(c.rab) || 0), 0);
+              const staticActual = rabList.reduce((s, c) => s + (Number(c.actual) || 0), 0);
+              const liveExpensePaid = (typeof expenses !== 'undefined' && Array.isArray(expenses) ? expenses : [])
+                .filter(ex => {
+                  const pid = ex.projectId || ex.project_id;
+                  const desc = String(ex.description || ex.keterangan || '');
+                  return pid === proj.id || desc.includes(`[${proj.id}]`);
+                })
+                .reduce((s, ex) => s + (Number(ex.amount ?? ex.nominal) || 0), 0);
+              const liveRealisasi = getLiveSpkPaid(proj.id) + getLivePoPaid(proj.id) + liveExpensePaid;
+              const totalActual = Math.max(staticActual, liveRealisasi);
+              const pct = totalRab > 0 ? Math.round((totalActual / totalRab) * 100) : 0;
+              const estMargin = (Number(proj.contractValue ?? proj.contract_value) || 0) - totalActual;
           
               return (
                 <div key={proj.id} className="p-4 rounded-xl border border-stone-200/70 bg-stone-50/40 space-y-3">
