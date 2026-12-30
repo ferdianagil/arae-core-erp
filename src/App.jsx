@@ -2100,7 +2100,7 @@ const getLivePoPaid = (projectId) =>
                     </div>
                     <div>
                       <span className="text-stone-400 block">Gross Margin</span>
-                      <span className="font-medium text-emerald-700">{formatIDR(estMargin)}</span>
+                      <span className="font-medium text-emerald-700">{formatIDR(estMargin)} ({marginPct}%)</span>
                     </div>
                   </div>
 
