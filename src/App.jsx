@@ -2285,9 +2285,17 @@ function ClientsModule({ clients, setClients, projects, syncClientToSupabase, ca
                 </tr>
               ) : (
                 filteredClients.map((client) => {
-                  const clientProjects = projects.filter(p => p.clientId === client.id || p.clientName === client.name);
-                  const totalValue = clientProjects.reduce((sum, p) => sum + (Number(p.contractValue) || 0), 0);
-                  const badgeColor =
+                const clientProjects = (projects || []).filter(p => {
+                  const pid = p.clientId || p.client_id;
+                  const pName = (p.client || p.client_name || p.clientName || '').trim().toLowerCase();
+                  const cName = (client.name || '').trim().toLowerCase();
+                  return (pid && pid === client.id) || (pName && cName && pName === cName);
+                });
+                const totalValue = clientProjects.reduce(
+                  (sum, p) => sum + (Number(p.contractValue ?? p.contract_value) || 0),
+                  0
+                );
+                const badgeColor =
                     client.category === 'Office'
                       ? 'bg-blue-50 text-blue-700 border-blue-200'
                       : client.category === 'Commercial'
