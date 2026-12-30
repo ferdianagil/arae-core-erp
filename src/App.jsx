@@ -8911,6 +8911,7 @@ const [editingCoaCode, setEditingCoaCode] = useState(null);
 
 function FinancialReportsModule({ coa = [], journals = [] }) {
   const [reportType, setReportType] = useState('pnl'); // 'pnl' | 'balance' | 'cashflow' | 'spt1771'
+  const [expandedAccount, setExpandedAccount] = useState(null);
   const [periodMode, setPeriodMode] = useState('all'); // 'all' | 'month' | 'quarter' | 'year'
   const [selectedYear, setSelectedYear] = useState('2026');
   const [selectedMonth, setSelectedMonth] = useState('12');
@@ -9061,31 +9062,69 @@ function FinancialReportsModule({ coa = [], journals = [] }) {
       
 
       {/* 1. LAPORAN LABA RUGI */}
-      {reportType === 'pnl' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-5">
-          <div className="border-b border-slate-200 pb-4">
-            <h3 className="text-lg font-bold text-slate-900">{COMPANY_PROFILE.name}</h3>
-            <p className="text-sm font-semibold text-amber-700">LAPORAN LABA RUGI (STATEMENT OF PROFIT OR LOSS)</p>
-            <p className="text-xs text-slate-500">Periode: {periodLabel} (Dalam Rupiah)</p>
-          </div>
+{reportType === 'pnl' && (
+  <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-5">
+    <div className="border-b border-slate-200 pb-4">
+      <h3 className="text-lg font-bold text-slate-900">{COMPANY_PROFILE.name}</h3>
+      <p className="text-sm font-semibold text-amber-700">LAPORAN LABA RUGI (STATEMENT OF PROFIT OR LOSS)</p>
+      <p className="text-xs text-slate-500">Periode: {periodLabel} (Dalam Rupiah)</p>
+    </div>
 
-          <div className="space-y-4 text-sm">
-            <div>
-              <div className="font-bold text-slate-900 bg-slate-50 px-3 py-2 rounded-lg">PENDAPATAN USAHA</div>
-              {financials.revenues.map(r => (
-                <div key={r.code} className="flex justify-between px-3 py-2 border-b border-slate-100">
+    <div className="space-y-4 text-sm">
+      <div>
+        <div className="font-bold text-slate-900 bg-slate-50 px-3 py-2 rounded-lg">PENDAPATAN USAHA</div>
+        {financials.revenues.map(r => {
+          const isExpanded = expandedAccount === r.code;
+          const matchingEntries = (journals || []).filter(j =>
+            (Array.isArray(j.lines) ? j.lines : []).some(l => l.accountCode === r.code && ((Number(l.credit) || 0) > 0 || (Number(l.debit) || 0) > 0))
+          );
+          return (
+            <div key={r.code} className="border-b border-slate-100">
+              <button
+                type="button"
+                onClick={() => setExpandedAccount(isExpanded ? null : r.code)}
+                className="w-full flex justify-between items-center px-3 py-2 hover:bg-slate-50 text-left transition-colors"
+              >
+                <span className="flex items-center gap-2">
+                  <span className="text-xs text-slate-400">{isExpanded ? '▼' : '▶'}</span>
                   <span>{r.code} - {r.name}</span>
-                  <span className="font-mono">{formatIDR(r.balance)}</span>
+                  <span className="text-[11px] text-slate-400 font-normal">({matchingEntries.length} transaksi)</span>
+                </span>
+                <span className="font-mono">{formatIDR(r.balance)}</span>
+              </button>
+              {isExpanded && (
+                <div className="bg-slate-50/80 px-6 py-2.5 space-y-1.5 border-t border-slate-100">
+                  {matchingEntries.length === 0 ? (
+                    <p className="text-xs text-slate-400 italic">Tidak ada transaksi jurnal.</p>
+                  ) : (
+                    matchingEntries.map(j => {
+                      const line = (j.lines || []).find(l => l.accountCode === r.code);
+                      const amt = (Number(line?.credit) || 0) - (Number(line?.debit) || 0);
+                      return (
+                        <div key={j.id} className="flex justify-between items-start gap-3 text-xs py-1 border-b border-slate-200/60 last:border-0">
+                          <div className="min-w-0">
+                            <span className="font-mono text-slate-400 mr-2">{j.date}</span>
+                            <span className="text-slate-700">{j.description}</span>
+                            <span className="ml-2 font-mono text-[10px] text-slate-400">({j.ref || j.id})</span>
+                          </div>
+                          <span className="font-mono font-medium text-slate-900 shrink-0">{formatIDR(amt)}</span>
+                        </div>
+                      );
+                    })
+                  )}
                 </div>
-              ))}
-              <div className="flex justify-between px-3 py-2 font-bold text-slate-900">
-                <span>Total Pendapatan Usaha</span>
-                <span className="font-mono">{formatIDR(financials.totalRevenue)}</span>
-              </div>
+              )}
             </div>
+          );
+        })}
+        <div className="flex justify-between px-3 py-2 font-bold text-slate-900">
+          <span>Total Pendapatan Usaha</span>
+          <span className="font-mono">{formatIDR(financials.totalRevenue)}</span>
+        </div>
+      </div>
 
-            <div>
-              <div className="font-bold text-slate-900 bg-slate-50 px-3 py-2 rounded-lg">HARGA POKOK PENJUALAN (HPP PROYEK INTERIOR)</div>
+      <div>
+        <div className="font-bold text-slate-900 bg-slate-50 px-3 py-2 rounded-lg">HARGA POKOK PENJUALAN (HPP PROYEK INTERIOR)</div>
               {financials.cogs.map(c => (
                 <div key={c.code} className="flex justify-between px-3 py-2 border-b border-slate-100">
                   <span>{c.code} - {c.name}</span>
