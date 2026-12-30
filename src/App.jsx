@@ -3215,6 +3215,7 @@ function InvoicesModule({ invoices, setInvoices, projects, coa, canCreate, canAp
   const [selectedBankCode, setSelectedBankCode] = useState('1-1002');
   const [pphDeduction, setPphDeduction] = useState('');
   const [pphMode, setPphMode] = useState('percent'); // 'percent' | 'amount'
+  const [ppnEnabled, setPpnEnabled] = useState(false);
   const [editingInvId, setEditingInvId] = useState(null);
   const [valueMode, setValueMode] = useState('percent'); // 'percent' | 'manual'
   const [newInv, setNewInv] = useState({
@@ -3365,16 +3366,22 @@ function InvoicesModule({ invoices, setInvoices, projects, coa, canCreate, canAp
     showToast(`Invoice termin ${created.id} berhasil diterbitkan & dijurnal.`);
   };
 
-  const handleMarkPaid = async (inv, bankCode = selectedBankCode, pphAmountRaw = pphDeduction, mode = pphMode) => {
+  const handleMarkPaid = async (inv, bankCode = selectedBankCode, pphAmountRaw = pphDeduction, mode = pphMode, withPpn = ppnEnabled) => {
     if (!canApprove) return;
     const remaining = inv.amount - inv.paidAmount;
     if (remaining <= 0) return;
     const rawVal = Math.max(0, Number(pphAmountRaw) || 0);
     const computedPph = mode === 'percent' ? Math.round((remaining * rawVal) / 100) : rawVal;
     const pphAmount = Math.min(remaining, computedPph);
-    const netReceived = remaining - pphAmount;
+    const ppnAmount = withPpn ? Math.round(remaining * 0.11) : 0;
+    const netReceived = remaining + ppnAmount - pphAmount;
     const today = new Date().toISOString().split('T')[0];
     const selectedBank = resolveBankAccount(coa, bankCode);
+    const taxTags = [
+      ppnAmount > 0 ? 'PPN 11%' : null,
+      pphAmount > 0 ? 'Pot. PPh' : null,
+    ].filter(Boolean).join(', ');
+    const paymentLabel = taxTags ? `${selectedBank.name} (${taxTags})` : selectedBank.name;
 
     setInvoices(prev => prev.map(item => {
       if (item.id !== inv.id) return item;
@@ -3382,7 +3389,7 @@ function InvoicesModule({ invoices, setInvoices, projects, coa, canCreate, canAp
         ...item,
         paidAmount: item.amount,
         paidDate: today,
-        paymentMethod: pphAmount > 0 ? `${selectedBank.name} (Pot. PPh)` : selectedBank.name,
+        paymentMethod: paymentLabel,
         status: 'Paid'
       };
     }));
@@ -3391,7 +3398,7 @@ function InvoicesModule({ invoices, setInvoices, projects, coa, canCreate, canAp
       await supabaseRest('invoices', 'PATCH', {
         paid_amount: inv.amount,
         paid_date: today,
-        payment_method: pphAmount > 0 ? `${selectedBank.name} (Pot. PPh)` : selectedBank.name,
+        payment_method: paymentLabel,
         status: 'Paid',
       }, `?id=eq.${encodeURIComponent(inv.id)}`);
     }
@@ -3419,18 +3426,28 @@ function InvoicesModule({ invoices, setInvoices, projects, coa, canCreate, canAp
       debit: 0,
       credit: remaining,
     });
+    if (ppnAmount > 0) {
+      journalLines.push({
+        accountCode: '2-1101',
+        accountName: 'PPN Keluaran',
+        debit: 0,
+        credit: ppnAmount,
+      });
+    }
 
     recordJournalEntry({
       date: today,
       ref: inv.id,
-      description: `Pelunasan Tagihan ${inv.id} (${inv.terminName || inv.termin_name || ''}) — ${selectedBank.name}${pphAmount > 0 ? ` (Pot. PPh ${formatIDR(pphAmount)})` : ''}`,
+      description: `Pelunasan Tagihan ${inv.id} (${inv.terminName || inv.termin_name || ''}) — ${selectedBank.name}${ppnAmount > 0 ? ` (+PPN 11% ${formatIDR(ppnAmount)})` : ''}${pphAmount > 0 ? ` (Pot. PPh ${formatIDR(pphAmount)})` : ''}`,
       source: 'Invoice Module',
       lines: journalLines,
     });
 
     setPayModalInvoice(null);
     setPphDeduction('');
-    showToast(`Tagihan ${inv.id} lunas via ${selectedBank.name}${pphAmount > 0 ? ` (Pot. PPh ${formatIDR(pphAmount)})` : ''}.`);
+    setPphMode('percent');
+    setPpnEnabled(false);
+    showToast(`Tagihan ${inv.id} lunas via ${selectedBank.name}${ppnAmount > 0 ? ` (+PPN 11% ${formatIDR(ppnAmount)})` : ''}${pphAmount > 0 ? ` (Pot. PPh ${formatIDR(pphAmount)})` : ''}.`);
   };
 
   return (
