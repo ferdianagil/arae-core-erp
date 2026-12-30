@@ -7224,9 +7224,17 @@ function InventoryModule({ inventory, setInventory, projects, setProjects, canCr
 // ============================================================================
 
 function CompanyLoansModule({ loans, setLoans, canCreate, canApprove, recordJournalEntry, showToast, supabaseRest }) {
+  const BANK_ACCOUNTS = [
+    { code: '1-1002', name: 'Bank BCA ACS' },
+    { code: '1-1003', name: 'Bank Mandiri' },
+    { code: '1-1004', name: 'Bank BCA AII' },
+    { code: '1-1005', name: 'Bank BCA HAKU' },
+    { code: '1-1001', name: 'Kas Kecil (Petty Cash)' },
+  ];
+
   const [showNewLoanModal, setShowNewLoanModal] = useState(false);
   const [payModalLoan, setPayModalLoan] = useState(null);
-  const [payForm, setPayForm] = useState({ principalPaid: '', interestPaid: '', notes: '' });
+  const [payForm, setPayForm] = useState({ principalPaid: '', interestPaid: '', notes: '', bankCode: '1-1002' });
 
   const [loanForm, setLoanForm] = useState({
     sourceType: 'Owner',
@@ -7236,7 +7244,8 @@ function CompanyLoansModule({ loans, setLoans, canCreate, canApprove, recordJour
     disbursementDate: new Date().toISOString().split('T')[0],
     dueDate: '2027-06-30',
     principalAmount: '',
-    interestRatePercent: 0
+    interestRatePercent: 0,
+    bankCode: '1-1002',
   });
 
   // Ringkasan Pinjaman Perusahaan
@@ -7328,6 +7337,19 @@ function CompanyLoansModule({ loans, setLoans, canCreate, canApprove, recordJour
       ]
     });
 
+    const selectedBank = BANK_ACCOUNTS.find(b => b.code === loanForm.bankCode) || BANK_ACCOUNTS[0];
+
+    recordJournalEntry({
+      date: created.disbursementDate || new Date().toISOString().split('T')[0],
+      ref: created.id,
+      description: `Dana Pinjaman / Suntikan Masuk dari ${created.lenderName} (${created.sourceType}) — ${selectedBank.name}`,
+      source: 'Company Financing Module',
+      lines: [
+        { accountCode: selectedBank.code, accountName: selectedBank.name, debit: amt, credit: 0 },
+        { accountCode: targetAcc.code, accountName: targetAcc.name, debit: 0, credit: amt },
+      ]
+    });
+
     setShowNewLoanModal(false);
     setLoanForm({
       sourceType: 'Owner',
@@ -7338,6 +7360,7 @@ function CompanyLoansModule({ loans, setLoans, canCreate, canApprove, recordJour
       dueDate: '2027-06-30',
       principalAmount: '',
       interestRatePercent: 0,
+      bankCode: '1-1002',
     });
     showToast?.(`Dana pinjaman ${created.lenderName} sebesar ${formatIDR(amt)} berhasil dicatat & dijurnal!`);
   };
@@ -7407,9 +7430,11 @@ function CompanyLoansModule({ loans, setLoans, canCreate, canApprove, recordJour
         credit: 0
       });
     }
+    const selectedPayBank = BANK_ACCOUNTS.find(b => b.code === payForm.bankCode) || BANK_ACCOUNTS[0];
+
     journalLines.push({
-      accountCode: '1-1002',
-      accountName: 'Bank BCA Operasional (604-088-9921)',
+      accountCode: selectedPayBank.code,
+      accountName: selectedPayBank.name,
       debit: 0,
       credit: totalOut
     });
@@ -7417,13 +7442,13 @@ function CompanyLoansModule({ loans, setLoans, canCreate, canApprove, recordJour
     recordJournalEntry({
       date: today,
       ref: payModalLoan.id,
-      description: `Pembayaran Cicilan Pinjaman ${payModalLoan.lenderName} (Pokok: ${formatIDR(pPaid)}, Bunga: ${formatIDR(iPaid)})`,
+      description: `Pembayaran Cicilan Pinjaman ${payModalLoan.lenderName} (Pokok: ${formatIDR(pPaid)}, Bunga: ${formatIDR(iPaid)}) — ${selectedPayBank.name}`,
       source: 'Company Financing Module',
       lines: journalLines
     });
 
     setPayModalLoan(null);
-    setPayForm({ principalPaid: '', interestPaid: '', notes: '' });
+    setPayForm({ principalPaid: '', interestPaid: '', notes: '', bankCode: '1-1002' });
     showToast(`Pembayaran cicilan sebesar ${formatIDR(totalOut)} berhasil dicatat & dijurnal.`);
   };
 
