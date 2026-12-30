@@ -2058,13 +2058,16 @@ const getLivePoPaid = (projectId) =>
               const rabList = proj.rabCategories || proj.rab_categories || [];
               const totalRab = rabList.reduce((s, c) => s + (Number(c.rab) || 0), 0);
               const staticActual = rabList.reduce((s, c) => s + (Number(c.actual) || 0), 0);
-              const liveExpensePaid = (typeof expenses !== 'undefined' && Array.isArray(expenses) ? expenses : [])
-                .filter(ex => {
-                  const pid = ex.projectId || ex.project_id;
-                  const desc = String(ex.description || ex.keterangan || '');
-                  return pid === proj.id || desc.includes(`[${proj.id}]`);
+              const liveExpensePaid = (journals || [])
+                .filter(j => {
+                  const src = String(j.source || '');
+                  const desc = String(j.description || '');
+                  return src === 'Pengeluaran Module' && desc.includes(`[${proj.id}]`);
                 })
-                .reduce((s, ex) => s + (Number(ex.amount ?? ex.nominal) || 0), 0);
+                .reduce((s, j) => {
+                  const lines = Array.isArray(j.lines) ? j.lines : [];
+                  return s + lines.reduce((ls, l) => ls + (Number(l.debit) || 0), 0);
+                }, 0);
               const liveRealisasi = getLiveSpkPaid(proj.id) + getLivePoPaid(proj.id) + liveExpensePaid;
               const totalActual = Math.max(staticActual, liveRealisasi);
               const pct = totalRab > 0 ? Math.round((totalActual / totalRab) * 100) : 0;
