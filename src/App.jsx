@@ -828,12 +828,17 @@ const [users, setUsers] = useState(() => {
     });
 
     if (!res.ok) {
-      const errText = await res.text();
-      console.error(`Supabase [${table}] ${method} error:`, errText);
-      return null;
+    const errText = await res.text();
+    console.error(`Supabase [${table}] ${method} error:`, errText);
+    if (res.status === 401 || /jwt|expired|invalid.*token/i.test(errText)) {
+      if (showToast) {
+        showToast('Sesi login berakhir! Silakan logout & login kembali agar transaksi tersimpan.', 'error');
+      }
     }
+    return null;
+  }
 
-    return method === 'GET' ? await res.json() : true;
+  return method === 'GET' ? await res.json() : true;
   };
   // Core ERP & Financial States
   const [coa, setCoa] = useState(INITIAL_COA.map(acc => ({ ...acc, balance: 0 })));
