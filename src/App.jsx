@@ -2071,7 +2071,9 @@ const getLivePoPaid = (projectId) =>
               const liveRealisasi = getLiveSpkPaid(proj.id) + getLivePoPaid(proj.id) + liveExpensePaid;
               const totalActual = Math.max(staticActual, liveRealisasi);
               const pct = totalRab > 0 ? Math.round((totalActual / totalRab) * 100) : 0;
-              const estMargin = (Number(proj.contractValue ?? proj.contract_value) || 0) - totalActual;
+              const contractVal = Number(proj.contractValue ?? proj.contract_value) || 0;
+              const estMargin = contractVal - totalActual;
+              const marginPct = contractVal > 0 ? Math.round((estMargin / contractVal) * 100) : 0;
           
               return (
                 <div key={proj.id} className="p-4 rounded-xl border border-stone-200/70 bg-stone-50/40 space-y-3">
