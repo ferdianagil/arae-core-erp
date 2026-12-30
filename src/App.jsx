@@ -7226,8 +7226,8 @@ function InventoryModule({ inventory, setInventory, projects, setProjects, canCr
 function CompanyLoansModule({ loans, setLoans, canCreate, canApprove, recordJournalEntry, showToast, supabaseRest }) {
   const BANK_ACCOUNTS = [
     { code: '1-1002', name: 'Bank BCA ACS' },
-    { code: '1-1003', name: 'Bank Mandiri' },
-    { code: '1-1004', name: 'Bank BCA AII' },
+    { code: '1-1003', name: 'Bank BCA AII' },
+    { code: '1-1004', name: 'Bank Mandiri AII' },
     { code: '1-1005', name: 'Bank BCA HAKU' },
     { code: '1-1001', name: 'Kas Kecil (Petty Cash)' },
   ];
