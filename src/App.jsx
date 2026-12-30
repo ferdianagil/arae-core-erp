@@ -7369,17 +7369,6 @@ function CompanyLoansModule({ loans, setLoans, canCreate, canApprove, recordJour
       }
     }
 
-    recordJournalEntry({
-      date: created.disbursementDate || new Date().toISOString().split('T')[0],
-      ref: created.id,
-      description: `Dana Pinjaman / Suntikan Masuk dari ${created.lenderName} (${created.sourceType})`,
-      source: 'Company Financing Module',
-      lines: [
-        { accountCode: '1-1002', accountName: 'Bank BCA ACS', debit: amt, credit: 0 },
-        { accountCode: targetAcc.code, accountName: targetAcc.name, debit: 0, credit: amt },
-      ]
-    });
-
     const selectedBank = BANK_ACCOUNTS.find(b => b.code === loanForm.bankCode) || BANK_ACCOUNTS[0];
 
     recordJournalEntry({
