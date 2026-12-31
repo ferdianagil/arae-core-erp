@@ -3766,6 +3766,47 @@ onClick={() => {
                   ))}
                 </select>
               </div>
+              {(() => {
+              const selProj = projects.find(p => p.id === newInv.projectId);
+              const projInvoices = (invoices || []).filter(i => i.projectId === newInv.projectId && i.id !== editingInvId);
+              const totalPaid = projInvoices.reduce((s, i) => s + (Number(i.paidAmount) || 0), 0);
+              const totalBilled = projInvoices.reduce((s, i) => s + (Number(i.amount) || 0), 0);
+              const remaining = Math.max(0, (Number(selProj?.contractValue) || 0) - totalBilled);
+              return (
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
+                  <div className="flex items-center justify-between font-semibold text-slate-700">
+                    <span>Riwayat Tagihan & Pembayaran ({projInvoices.length})</span>
+                    <span className="font-mono text-emerald-700">Sisa Kontrak: {formatIDR(remaining)}</span>
+                  </div>
+                  {projInvoices.length === 0 ? (
+                    <p className="text-slate-400 italic">Belum ada invoice sebelumnya untuk proyek ini.</p>
+                  ) : (
+                    <div className="max-h-28 overflow-y-auto space-y-1 pr-1">
+                      {projInvoices.map(inv => {
+                        const isPaid = (Number(inv.paidAmount) || 0) >= (Number(inv.amount) || 0);
+                        return (
+                          <div key={inv.id} className="flex justify-between items-center py-1 border-b border-slate-200/70 last:border-0">
+                            <div className="min-w-0">
+                              <span className="font-mono text-slate-500 mr-1.5">{inv.id}</span>
+                              <span className="text-slate-700">{inv.terminName}</span>
+                              <span className={`ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-medium ${isPaid ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
+                                {isPaid ? 'Lunas' : 'Belum Lunas'}
+                              </span>
+                            </div>
+                            <span className="font-mono font-medium text-slate-900 shrink-0">{formatIDR(inv.amount)}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                  <div className="flex justify-between pt-1 border-t border-slate-200 text-[11px] text-slate-500">
+                    <span>Total Tertagih: <strong className="font-mono text-slate-700">{formatIDR(totalBilled)}</strong></span>
+                    <span>Sudah Dibayar: <strong className="font-mono text-emerald-700">{formatIDR(totalPaid)}</strong></span>
+                  </div>
+                </div>
+              );
+            })()}
+              
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-2">
                   <label className="block font-medium text-slate-700 mb-1">Keterangan Termin Pembayaran</label>
@@ -3812,7 +3853,7 @@ onClick={() => {
               <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex justify-between items-center">
                 <span className="text-xs text-amber-900 font-medium">Estimasi Nominal Tagihan Termin:</span>
                 <span className="font-bold text-amber-950 font-mono">
-                  {formatIDR(((projects.find(p => p.id === newInv.projectId)?.contractValue || 0) * Number(newInv.terminPercentage)) / 100)}
+                  {formatIDR(valueMode === 'manual' ? (Number(newInv.manualAmount) || 0) : ((projects.find(p => p.id === newInv.projectId)?.contractValue || 0) * Number(newInv.terminPercentage)) / 100)}
                 </span>
               </div>
               <div>
