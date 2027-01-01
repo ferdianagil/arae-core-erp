@@ -7347,7 +7347,6 @@ function CompanyLoansModule({ loans, setLoans, canCreate, canApprove, recordJour
   const [showNewLoanModal, setShowNewLoanModal] = useState(false);
   const [payModalLoan, setPayModalLoan] = useState(null);
   const [payForm, setPayForm] = useState({ principalPaid: '', interestPaid: '', notes: '', bankCode: '1-1002', paidDate: new Date().toISOString().split('T')[0] });
-
   const [loanForm, setLoanForm] = useState({
     sourceType: 'Owner',
     lenderName: '',
