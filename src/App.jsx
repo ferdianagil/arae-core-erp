@@ -8239,19 +8239,21 @@ const [editingJournal, setEditingJournal] = useState(null);
     // 1. Update local state immediately
     setJournals?.(prev => prev.map(j => (j.id === editingJournal.id ? updatedEntry : j)));
 
-   // 2. Sync to Supabase
-    if (typeof supabaseRest === 'function' && editingJournal.id) {
-      try {
-        await supabaseRest(
-          'journal_entries',
-          'PATCH',
-          {
-            description: updatedEntry.description,
-            lines: updatedEntry.lines,
-          },
-          `?id=eq.${encodeURIComponent(editingJournal.id)}`
-        );
-      } catch (err) {
+  // 2. Sync to Supabase
+      if (typeof supabaseRest === 'function' && editingJournal.id) {
+        try {
+          await supabaseRest(
+            'journal_entries',
+            'PATCH',
+            {
+              date: updatedEntry.date,
+              ref: updatedEntry.ref,
+              description: updatedEntry.description,
+              lines: updatedEntry.lines,
+            },
+            `?id=eq.${encodeURIComponent(editingJournal.id)}`
+          );
+        } catch (err) {
         console.error('Supabase PATCH journal_entries error:', err);
       }
     }
