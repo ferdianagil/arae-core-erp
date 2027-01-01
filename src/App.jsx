@@ -7550,6 +7550,7 @@ function CompanyLoansModule({ loans, setLoans, canCreate, canApprove, recordJour
     setPayModalLoan(null);
     setPayForm({ principalPaid: '', interestPaid: '', notes: '', bankCode: '1-1002', paidDate: new Date().toISOString().split('T')[0] });
     showToast(`Pembayaran cicilan sebesar ${formatIDR(totalOut)} berhasil dicatat & dijurnal.`);
+  };
 
   return (
     <div className="space-y-6">
