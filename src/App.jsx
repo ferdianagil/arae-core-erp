@@ -3383,7 +3383,7 @@ function InvoicesModule({ invoices, setInvoices, projects, coa, canCreate, canAp
     showToast(`Invoice termin ${created.id} berhasil diterbitkan & dijurnal.`);
   };
 
-  const handleMarkPaid = async (inv, bankCode = selectedBankCode, pphRaw = '', pphModeArg = 'percent', includePpn = false, customPaidDate = '') => {
+  const handleMarkPaid = async (inv, bankCode = selectedBankCode, pphAmountRaw = '', mode = 'percent', withPpn = false, customPaidDate = '') => {
     if (!canApprove) return;
     const remaining = inv.amount - inv.paidAmount;
     if (remaining <= 0) return;
