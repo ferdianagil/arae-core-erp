@@ -3364,25 +3364,25 @@ function InvoicesModule({ invoices, setInvoices, projects, coa, canCreate, canAp
       notes: newInv.notes
     };
 
-    setInvoices(prev => [created, ...prev]);
-    if (typeof supabaseRest === 'function') {
-      await supabaseRest('invoices', 'POST', toDbInvoice(created));
-    }
+   setInvoices(prev => [created, ...prev]);
+      if (typeof supabaseRest === 'function') {
+        await supabaseRest('invoices', 'POST', toDbInvoice(created));
+      }
 
-    recordJournalEntry({
-      date: created.issueDate || new Date().toISOString().slice(0, 10),
-      ref: created.id,
-      description: `Penerbitan Tagihan ${created.id} (${created.terminName || ''})`,
-      source: 'Invoice Module',
-      lines: [
-        { accountCode: '1-1101', accountName: 'Piutang Usaha Proyek (Termin)', debit: created.amount, credit: 0 },
-        { accountCode: '4-1001', accountName: 'Pendapatan Proyek Interior', debit: 0, credit: created.amount }
-      ]
-    });
+      recordJournalEntry({
+        date: created.issueDate || created.dueDate || new Date().toISOString().slice(0, 10),
+        ref: created.id,
+        description: `Penerbitan Tagihan ${created.id} (${created.terminName || ''})`,
+        source: 'Invoice Module',
+        lines: [
+          { accountCode: '1-1101', accountName: 'Piutang Usaha Proyek (Termin)', debit: created.amount, credit: 0 },
+          { accountCode: '4-1001', accountName: 'Pendapatan Proyek Interior', debit: 0, credit: created.amount }
+        ]
+      });
 
-    setShowCreateModal(false);
-    showToast(`Invoice termin ${created.id} berhasil diterbitkan & dijurnal.`);
-  };
+      setShowCreateModal(false);
+      showToast(`Invoice termin ${created.id} berhasil diterbitkan & dijurnal.`);
+    };
 
   const handleMarkPaid = async (inv, bankCode = selectedBankCode, pphAmountRaw = '', mode = 'percent', withPpn = false, customPaidDate = '') => {
     if (!canApprove) return;
