@@ -3625,10 +3625,9 @@ onClick={() => {
       </div>
 
     {/* Modal Pilih Rekening Bank & Opsional Potongan PPh */}
+     {/* Modal Pilih Rekening Bank & Opsi Potongan PPh */}
       {payModalInvoice && (() => {
         const remaining = (payModalInvoice.amount || 0) - (payModalInvoice.paidAmount || 0);
-      const [payModalInvoice, setPayModalInvoice] = useState(null);
-      const [invPaidDate, setInvPaidDate] = useState(new Date().toISOString().split('T')[0]);
         const rawVal = Math.max(0, Number(pphDeduction) || 0);
         const pphVal = Math.min(
           remaining,
