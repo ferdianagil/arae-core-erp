@@ -3229,6 +3229,7 @@ function InvoicesModule({ invoices, setInvoices, projects, coa, canCreate, canAp
   const [filterProject, setFilterProject] = useState('ALL');
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [payModalInvoice, setPayModalInvoice] = useState(null);
+  const [invPaidDate, setInvPaidDate] = useState(new Date().toISOString().split('T')[0]);
   const [selectedBankCode, setSelectedBankCode] = useState('1-1002');
   const [pphDeduction, setPphDeduction] = useState('');
   const [pphMode, setPphMode] = useState('percent'); // 'percent' | 'amount'
