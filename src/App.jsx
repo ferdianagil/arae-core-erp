@@ -3383,7 +3383,7 @@ function InvoicesModule({ invoices, setInvoices, projects, coa, canCreate, canAp
     showToast(`Invoice termin ${created.id} berhasil diterbitkan & dijurnal.`);
   };
 
-  const handleMarkPaid = async (inv, bankCode = selectedBankCode, pphAmountRaw = pphDeduction, mode = pphMode, withPpn = ppnEnabled) => {
+  const handleMarkPaid = async (inv, bankCode = selectedBankCode, pphRaw = '', pphModeArg = 'percent', includePpn = false, customPaidDate = '') => {
     if (!canApprove) return;
     const remaining = inv.amount - inv.paidAmount;
     if (remaining <= 0) return;
@@ -3392,7 +3392,7 @@ function InvoicesModule({ invoices, setInvoices, projects, coa, canCreate, canAp
     const pphAmount = Math.min(remaining, computedPph);
     const ppnAmount = withPpn ? Math.round(remaining * 0.11) : 0;
     const netReceived = remaining + ppnAmount - pphAmount;
-    const today = new Date().toISOString().split('T')[0];
+    const today = customPaidDate || new Date().toISOString().split('T')[0];
     const selectedBank = resolveBankAccount(coa, bankCode);
     const taxTags = [
       ppnAmount > 0 ? 'PPN 11%' : null,
@@ -3627,6 +3627,8 @@ onClick={() => {
     {/* Modal Pilih Rekening Bank & Opsional Potongan PPh */}
       {payModalInvoice && (() => {
         const remaining = (payModalInvoice.amount || 0) - (payModalInvoice.paidAmount || 0);
+      const [payModalInvoice, setPayModalInvoice] = useState(null);
+      const [invPaidDate, setInvPaidDate] = useState(new Date().toISOString().split('T')[0]);
         const rawVal = Math.max(0, Number(pphDeduction) || 0);
         const pphVal = Math.min(
           remaining,
@@ -3642,12 +3644,23 @@ onClick={() => {
                 {payModalInvoice.id} — Sisa tagihan:{' '}
                 <strong className="font-mono">{formatIDR(remaining)}</strong>
               </p>
-              <BankSelect
+             <BankSelect
                 coa={coa}
                 value={selectedBankCode}
                 onChange={setSelectedBankCode}
                 label="Pilih Rekening Bank Tujuan"
               />
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Tanggal Bayar</label>
+                <input
+                  type="date"
+                  required
+                  value={invPaidDate}
+                  onChange={e => setInvPaidDate(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
+                />
+              </div>
 
               {/* Tambahan Checkbox PPN 11% */}
               <label className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">
@@ -3690,6 +3703,7 @@ onClick={() => {
                     >
                       Rp
                     </button>
+                    
                   </div>
                 </div>
                 <input
@@ -3722,7 +3736,7 @@ onClick={() => {
                   Batal
                 </button>
                 <button
-                  onClick={() => handleMarkPaid(payModalInvoice, selectedBankCode, pphDeduction, pphMode, ppnEnabled)}
+                  onClick={() => handleMarkPaid(payModalInvoice, selectedBankCode, pphDeduction, pphMode, ppnEnabled, invPaidDate)}
                   className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
                 >
                   Konfirmasi Lunas
