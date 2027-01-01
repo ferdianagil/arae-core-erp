@@ -4365,27 +4365,27 @@ const totalTermsAmount = finalTerms.reduce((s, t) => s + (Number(t.amount) || 0)
     
   };
 
-  const handlePaySpkTerm = async (spk, termId, bankCode = selectedBankCode) => {
-    if (!canApprove) return;
-    const term = (spk.terms || []).find(t => t.id === termId);
-    if (!term || term.status === 'Paid') return;
-    const contractVal = Number(spk.contractValue ?? spk.contract_value) || 0;
-    const paidSum = (spk.terms || [])
-      .filter(t => t.status === 'Paid')
-      .reduce((s, t) => s + (Number(t.amount) || 0), 0);
-    const termAmount = Number(term.amount) || 0;
+ const handlePaySpkTerm = async (spk, termId, bankCode = selectedBankCode, customPaidDate) => {
+  if (!canApprove) return;
+  const term = (spk.terms || []).find(t => t.id === termId);
+  if (!term || term.status === 'Paid') return;
+  const contractVal = Number(spk.contractValue ?? spk.contract_value) || 0;
+  const paidSum = (spk.terms || [])
+    .filter(t => t.status === 'Paid')
+    .reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const termAmount = Number(term.amount) || 0;
 
-    if (contractVal > 0 && paidSum + termAmount > contractVal) {
-      const sisa = Math.max(0, contractVal - paidSum);
-      showToast(`Gagal! Pembayaran (${formatIDR(termAmount)}) melebihi sisa kontrak SPK (${formatIDR(sisa)}).`);
-      return;
-    }
-    const today = new Date().toISOString().split('T')[0];
-    const selectedBank = resolveBankAccount(coa, bankCode);
+  if (contractVal > 0 && paidSum + termAmount > contractVal) {
+    const sisa = Math.max(0, contractVal - paidSum);
+    showToast(`Gagal! Pembayaran (${formatIDR(termAmount)}) melebihi sisa kontrak SPK (${formatIDR(sisa)}).`);
+    return;
+  }
+  const paidDate = customPaidDate || new Date().toISOString().split('T')[0];
+  const selectedBank = resolveBankAccount(coa, bankCode);
 
-    const updatedTerms = (spk.terms || []).map(t =>
-      t.id === termId ? { ...t, status: 'Paid', paidDate: today, paymentMethod: selectedBank.name } : t
-    );
+  const updatedTerms = (spk.terms || []).map(t =>
+    t.id === termId ? { ...t, status: 'Paid', paidDate, paymentMethod: selectedBank.name } : t
+  );
 
     setSpks(prev => prev.map(s => {
       if (s.id !== spk.id) return s;
@@ -4418,8 +4418,8 @@ const totalTermsAmount = finalTerms.reduce((s, t) => s + (Number(t.amount) || 0)
     }
 
     recordJournalEntry({
-      date: today,
-      ref: `${spk.id} (${term.id})`,
+    date: paidDate,
+    ref: `${spk.id} (${term.id})`,
       description: `Pembayaran ${term.label} - ${spk.vendorName} (${selectedBank.name})`,
       source: 'SPK Vendor Module',
       lines: [
