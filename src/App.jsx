@@ -7346,7 +7346,7 @@ function CompanyLoansModule({ loans, setLoans, canCreate, canApprove, recordJour
 
   const [showNewLoanModal, setShowNewLoanModal] = useState(false);
   const [payModalLoan, setPayModalLoan] = useState(null);
-  const [payForm, setPayForm] = useState({ principalPaid: '', interestPaid: '', notes: '', bankCode: '1-1002' });
+  const [payForm, setPayForm] = useState({ principalPaid: '', interestPaid: '', notes: '', bankCode: '1-1002', paidDate: new Date().toISOString().split('T')[0] });
 
   const [loanForm, setLoanForm] = useState({
     sourceType: 'Owner',
@@ -7474,19 +7474,19 @@ function CompanyLoansModule({ loans, setLoans, canCreate, canApprove, recordJour
     const totalOut = pPaid + iPaid;
     if (totalOut <= 0) return;
 
-    const today = new Date().toISOString().split('T')[0];
+   const paidDate = payForm.paidDate || new Date().toISOString().split('T')[0];
     const coaNames = {
       '2-2101': 'Hutang Pemegang Saham / Suntikan Dana Owner',
       '2-2102': 'Hutang Kredit Bank (Modal Kerja / Investasi)',
       '2-2103': 'Hutang Gadai Aset / BPKB / Sertifikat'
     };
 
-     const nextPaidPrincipal = Math.min(payModalLoan.principalAmount, payModalLoan.paidPrincipal + pPaid);
+    const nextPaidPrincipal = Math.min(payModalLoan.principalAmount, payModalLoan.paidPrincipal + pPaid);
     const nextTotalInterestPaid = payModalLoan.totalInterestPaid + iPaid;
     const nextStatus = nextPaidPrincipal >= payModalLoan.principalAmount ? 'Paid Off' : 'Active';
     const nextPayments = [
       ...(payModalLoan.payments || []),
-      { id: `PAY-${Date.now()}`, date: today, principalPaid: pPaid, interestPaid: iPaid, notes: payForm.notes || 'Pembayaran angsuran' }
+      { id: `PAY-${Date.now()}`, date: paidDate, principalPaid: pPaid, interestPaid: iPaid, notes: payForm.notes || 'Pembayaran angsuran' }
     ];
 
     setLoans(prev => prev.map(l => {
@@ -7541,17 +7541,16 @@ function CompanyLoansModule({ loans, setLoans, canCreate, canApprove, recordJour
     });
 
     recordJournalEntry({
-      date: today,
+      date: paidDate,
       ref: payModalLoan.id,
-      description: `Pembayaran Cicilan Pinjaman ${payModalLoan.lenderName} (Pokok: ${formatIDR(pPaid)}, Bunga: ${formatIDR(iPaid)}) — ${selectedPayBank.name}`,
+      description: `Pembayaran Cicilan Pinjaman ${payModalLoan.lenderName} (Pokok: ${formatIDR(pPaid)}, Bunga: ${formatIDR(iPaid)}) - ${selectedPayBank.name}`,
       source: 'Company Financing Module',
       lines: journalLines
     });
 
     setPayModalLoan(null);
-    setPayForm({ principalPaid: '', interestPaid: '', notes: '', bankCode: '1-1002' });
+    setPayForm({ principalPaid: '', interestPaid: '', notes: '', bankCode: '1-1002', paidDate: new Date().toISOString().split('T')[0] });
     showToast(`Pembayaran cicilan sebesar ${formatIDR(totalOut)} berhasil dicatat & dijurnal.`);
-  };
 
   return (
     <div className="space-y-6">
@@ -7791,12 +7790,22 @@ function CompanyLoansModule({ loans, setLoans, canCreate, canApprove, recordJour
                     className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
                   />
                 </div>
-              <div>
+               <div>
                 <label className="block font-medium text-slate-700 mb-1">Catatan Pembayaran</label>
                 <input type="text" placeholder="Contoh: Angsuran bulanan via transfer BCA" value={payForm.notes} onChange={e => setPayForm({ ...payForm, notes: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
               </div>
               <div>
-  <label className="block text-xs font-semibold text-slate-700 mb-1">Bayar Dari Rekening</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Tanggal Bayar</label>
+                <input
+                  type="date"
+                  required
+                  value={payForm.paidDate}
+                  onChange={e => setPayForm({ ...payForm, paidDate: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Bayar Dari Rekening</label>
   <select
     value={payForm.bankCode}
     onChange={(e) => setPayForm({ ...payForm, bankCode: e.target.value })}
