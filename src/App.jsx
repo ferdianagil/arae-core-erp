@@ -8247,7 +8247,6 @@ const [editingJournal, setEditingJournal] = useState(null);
             'PATCH',
             {
               date: updatedEntry.date,
-              ref: updatedEntry.ref,
               description: updatedEntry.description,
               lines: updatedEntry.lines,
             },
