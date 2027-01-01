@@ -4169,6 +4169,7 @@ function SpkVendorModule({ spks, setSpks, projects, setProjects, coa, canCreate,
   const [showSpkModal, setShowSpkModal] = useState(false);
   const [genAmount, setGenAmount] = useState('2500000');
   const [editingSpkId, setEditingSpkId] = useState(null);
+  const [spkPaidDate, setSpkPaidDate] = useState(new Date().toISOString().split('T')[0]);
   const [payModalSpk, setPayModalSpk] = useState(null);
   const [selectedBankCode, setSelectedBankCode] = useState('1-1002');
 
@@ -4906,25 +4907,35 @@ const contractVal = Number(spk.contractValue ?? spk.contract_value) || 0;
               Nominal: <strong className="font-mono">{formatIDR(payModalSpk.term.amount)}</strong>
             </p>
             <BankSelect
-              coa={coa}
-              value={selectedBankCode}
-              onChange={setSelectedBankCode}
-              label="Pilih Rekening Bank Sumber"
+            coa={coa}
+            value={selectedBankCode}
+            onChange={setSelectedBankCode}
+            label="Pilih Rekening Bank Sumber"
+          />
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">Tanggal Bayar</label>
+            <input
+              type="date"
+              required
+              value={spkPaidDate}
+              onChange={e => setSpkPaidDate(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
             />
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                onClick={() => setPayModalSpk(null)}
-                className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700"
-              >
-                Batal
-              </button>
-              <button
-                onClick={() => handlePaySpkTerm(payModalSpk.spk, payModalSpk.term.id, selectedBankCode)}
-                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
-              >
-                Konfirmasi Bayar
-              </button>
-            </div>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              onClick={() => setPayModalSpk(null)}
+              className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700"
+            >
+              Batal
+            </button>
+            <button
+              onClick={() => handlePaySpkTerm(payModalSpk.spk, payModalSpk.term.id, selectedBankCode, spkPaidDate)}
+              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+            >
+              Konfirmasi Bayar
+            </button>
+          </div>
           </div>
         </div>
       )}
