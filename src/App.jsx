@@ -6732,6 +6732,76 @@ function ExpensesModule({
     showToast?.('Catatan pengeluaran berhasil dihapus.');
   };
 
+  // --- STATE & HANDLER EDIT PENGELUARAN ---
+  const [editingExpense, setEditingExpense] = useState(null);
+
+  const openEditExpense = (j, debitLine) => {
+    const creditLine = (j.lines || []).find(l => Number(l.credit) > 0);
+    setEditingExpense({
+      id: j.id,
+      date: j.date || new Date().toISOString().split('T')[0],
+      description: j.description || '',
+      amount: debitLine?.debit || 0,
+      bankCode: creditLine?.accountCode || '1-1002',
+      lines: j.lines || [],
+    });
+  };
+
+  const handleSaveEditExpense = async (e) => {
+    e.preventDefault();
+    if (!editingExpense?.id) return;
+    const newAmt = Number(editingExpense.amount) || 0;
+    if (newAmt <= 0) return;
+
+    const selectedBank = (coa || []).find(a => a.code === editingExpense.bankCode);
+    const updatedLines = (editingExpense.lines || []).map(l => {
+      if (Number(l.credit) > 0) {
+        return {
+          ...l,
+          accountCode: selectedBank ? selectedBank.code : editingExpense.bankCode,
+          accountName: selectedBank ? selectedBank.name : l.accountName,
+          debit: 0,
+          credit: newAmt,
+        };
+      }
+      return {
+        ...l,
+        debit: Number(l.debit) > 0 ? newAmt : 0,
+        credit: 0,
+      };
+    });
+
+    const updatedEntry = {
+      date: editingExpense.date,
+      description: editingExpense.description,
+      lines: updatedLines,
+    };
+
+    setJournals?.(prev =>
+      prev.map(item =>
+        item.id === editingExpense.id ? { ...item, ...updatedEntry } : item
+      )
+    );
+
+    if (typeof supabaseRest === 'function') {
+      try {
+        await supabaseRest(
+          'journal_entries',
+          'PATCH',
+          updatedEntry,
+          `?id=eq.${encodeURIComponent(editingExpense.id)}`
+        );
+      } catch (err) {
+        console.error('Supabase PATCH expense journal error:', err);
+      }
+    }
+
+    setEditingExpense(null);
+    showToast?.('Catatan pengeluaran berhasil diperbarui.');
+  };
+
+  return (
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -6804,19 +6874,28 @@ function ExpensesModule({
                           ? creditLines.map(c => c.accountName).join(' + ')
                           : '-'}
                       </td>
-                      <td className="px-4 py-3 text-right font-mono font-bold text-rose-600 whitespace-nowrap">
-                        {formatIDR(debitLine?.debit || 0)}
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteExpense(j)}
-                          className="px-2.5 py-1 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 font-medium"
-                        >
-                          Hapus
-                        </button>
-                      </td>
-                    </tr>
+                       <td className="px-4 py-3 text-right font-mono font-bold text-rose-600 whitespace-nowrap">
+                          {formatIDR(debitLine?.debit || 0)}
+                        </td>
+                        <td className="px-4 py-3 text-center">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openEditExpense(j, debitLine)}
+                              className="px-2.5 py-1 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 font-medium"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteExpense(j)}
+                              className="px-2.5 py-1 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 font-medium"
+                            >
+                              Hapus
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
                   );
                 })
               )}
@@ -7003,6 +7082,77 @@ function ExpensesModule({
                   className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
                 >
                   Simpan Pengeluaran
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+   {/* MODAL EDIT PENGELUARAN */}
+      {editingExpense && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <h3 className="text-base font-bold text-slate-900">Edit Pengeluaran</h3>
+              <button
+                type="button"
+                onClick={() => setEditingExpense(null)}
+                className="text-slate-400 hover:text-slate-600 font-bold text-lg"
+              >
+                ×
+              </button>
+            </div>
+            <form onSubmit={handleSaveEditExpense} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Tanggal</label>
+                <input
+                  required
+                  type="date"
+                  value={editingExpense.date}
+                  onChange={e => setEditingExpense({ ...editingExpense, date: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Keterangan / Penerima</label>
+                <input
+                  required
+                  type="text"
+                  value={editingExpense.description}
+                  onChange={e => setEditingExpense({ ...editingExpense, description: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Nominal (Rp)</label>
+                <input
+                  required
+                  type="text"
+                  inputMode="numeric"
+                  value={formatDot(editingExpense.amount)}
+                  onChange={e => setEditingExpense({ ...editingExpense, amount: parsedDot(e.target.value) })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
+                />
+              </div>
+              <BankSelect
+                coa={coa}
+                value={editingExpense.bankCode}
+                onChange={val => setEditingExpense({ ...editingExpense, bankCode: val })}
+                label="Rekening Bank / Pembayaran"
+              />
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingExpense(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-semibold"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold"
+                >
+                  Simpan Perubahan
                 </button>
               </div>
             </form>
