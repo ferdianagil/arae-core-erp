@@ -3364,7 +3364,7 @@ function InvoicesModule({ invoices, setInvoices, projects, coa, canCreate, canAp
       projectId: proj.id,
       terminName: newInv.terminName,
       terminPercentage: calculatedPct,
-      issueDate: new Date().toISOString().split('T')[0],
+      issueDate: newInv.issueDate || new Date().toISOString().slice(0, 10),
       dueDate: newInv.dueDate,
       amount: calculatedAmount,
       paidAmount: 0,
@@ -3380,7 +3380,7 @@ function InvoicesModule({ invoices, setInvoices, projects, coa, canCreate, canAp
       }
 
       recordJournalEntry({
-        date: created.issueDate || created.dueDate || new Date().toISOString().slice(0, 10),
+        date: created.issueDate || new Date().toISOString().slice(0, 10),
         ref: created.id,
         description: `Penerbitan Tagihan ${created.id} (${created.terminName || ''})`,
         source: 'Invoice Module',
@@ -3880,13 +3880,13 @@ onClick={() => {
                   {formatIDR(valueMode === 'manual' ? (Number(newInv.manualAmount) || 0) : ((projects.find(p => p.id === newInv.projectId)?.contractValue || 0) * Number(newInv.terminPercentage) / 100))}
                 </span>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-medium text-slate-700 mb-1">Tanggal Invoice</label>
                   <input
                     required
                     type="date"
-                    value={newInv.issueDate || new Date().toISOString().slice(0, 10)}
+                    value={newInv.issueDate || ''}
                     onChange={e => setNewInv({ ...newInv, issueDate: e.target.value })}
                     className="w-full px-3 py-2 border border-slate-300 rounded-xl"
                   />
@@ -3896,7 +3896,7 @@ onClick={() => {
                   <input
                     required
                     type="date"
-                    value={newInv.dueDate}
+                    value={newInv.dueDate || ''}
                     onChange={e => setNewInv({ ...newInv, dueDate: e.target.value })}
                     className="w-full px-3 py-2 border border-slate-300 rounded-xl"
                   />
