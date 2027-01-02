@@ -6785,10 +6785,18 @@ function ExpensesModule({
 
     if (typeof supabaseRest === 'function') {
       try {
+        const dbPayload =
+          typeof toDbJournal === 'function'
+            ? toDbJournal({ id: editingExpense.id, ...updatedEntry })
+            : {
+                entry_date: editingExpense.date,
+                description: editingExpense.description,
+                lines: updatedLines,
+              };
         await supabaseRest(
           'journal_entries',
           'PATCH',
-          updatedEntry,
+          dbPayload,
           `?id=eq.${encodeURIComponent(editingExpense.id)}`
         );
       } catch (err) {
@@ -7086,7 +7094,7 @@ function ExpensesModule({
           </div>
         </div>
       )}
-   {/* MODAL EDIT PENGELUARAN */}
+  {/* MODAL EDIT PENGELUARAN */}
       {editingExpense && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md p-6 space-y-4">
