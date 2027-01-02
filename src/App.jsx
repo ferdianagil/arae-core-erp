@@ -2566,21 +2566,21 @@ const [newProj, setNewProj] = useState({
           { category: 'Operasional & Langsir Lapangan', rab: Number(newProj.rabOps) || 0, actual: 0 },
         ];
 
-    const created = {
-      id: `PRJ-2026-${String(projects.length + 1).padStart(3, '0')}`,
-      clientId: newProj.clientId || null,
-      name: newProj.name,
-      client: newProj.client,
-      clientAddress: newProj.clientAddress || 'Jakarta & Sekitarnya',
-      contractValue: Number(newProj.contractValue) || 0,
-      startDate: new Date().toISOString().split('T')[0],
-      endDate: '2027-03-30',
-      progress: 5,
-      status: 'In Progress',
-      siteAdmin: newProj.siteAdmin || '',
-      revenueCoa: newProj.revenueCoa || '4-1001',
-      rabCategories,
-    };
+      const created = {
+        id: `PRJ-2026-${String(projects.length + 1).padStart(3, '0')}`,
+        clientId: newProj.clientId || null,
+        name: newProj.name,
+        client: newProj.client,
+        clientAddress: newProj.clientAddress || 'Jakarta & Sekitarnya',
+        contractValue: Number(newProj.contractValue) || 0,
+        startDate: newProj.startDate || new Date().toISOString().split('T')[0],
+        endDate: newProj.endDate || '2027-03-30',
+        progress: 5,
+        status: 'In Progress',
+        siteAdmin: newProj.siteAdmin || '',
+        revenueCoa: newProj.revenueCoa || '4-1001',
+        rabCategories,
+      };
 
     setProjects(prev => [created, ...prev]);
     setSelectedProjectId(created.id);
@@ -2930,12 +2930,22 @@ const [newProj, setNewProj] = useState({
                 </div>
               </div>
         <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Admin Lapangan</label>
-                  <select
-                    value={newProj.siteAdmin}
-                    onChange={e => setNewProj({ ...newProj, siteAdmin: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
-                  >
+              <label className="block text-xs font-medium text-slate-700 mb-1">Tanggal Dealing / Mulai Proyek</label>
+              <input
+                type="date"
+                required
+                value={newProj.startDate || ''}
+                onChange={e => setNewProj({ ...newProj, startDate: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Admin Lapangan</label>
+              <select
+                value={newProj.siteAdmin}
+                onChange={e => setNewProj({ ...newProj, siteAdmin: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
+              >
                     <option value="">-- Pilih Admin Lapangan --</option>
                     {users.map(u => (
                       <option key={u.id || u.email} value={u.name}>{u.name}</option>
