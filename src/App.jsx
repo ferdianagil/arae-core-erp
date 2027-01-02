@@ -7913,18 +7913,30 @@ function CompanyLoansModule({ loans, setLoans, canCreate, canApprove, recordJour
                   <label className="block font-medium text-slate-700 mb-1">Bunga / Sewa Modal (% per tahun)</label>
                   <input type="number" step="0.1" value={loanForm.interestRatePercent} onChange={e => setLoanForm({ ...loanForm, interestRatePercent: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl" />
                 </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-  <label className="block text-xs font-semibold text-slate-700 mb-1">Rekening Penerima Dana</label>
-  <select
-    value={loanForm.bankCode}
-    onChange={(e) => setLoanForm({ ...loanForm, bankCode: e.target.value })}
-    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
-  >
-    {BANK_ACCOUNTS.map(b => (
-      <option key={b.code} value={b.code}>{b.code} — {b.name}</option>
-    ))}
-  </select>
-</div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Tanggal Pencairan / Dana Masuk</label>
+                  <input
+                    type="date"
+                    required
+                    value={loanForm.disbursementDate || ''}
+                    onChange={(e) => setLoanForm({ ...loanForm, disbursementDate: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Rekening Penerima Dana</label>
+                  <select
+                    value={loanForm.bankCode}
+                    onChange={(e) => setLoanForm({ ...loanForm, bankCode: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
+                  >
+                    {BANK_ACCOUNTS.map(b => (
+                      <option key={b.code} value={b.code}>{b.code} - {b.name}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setShowNewLoanModal(false)} className="px-4 py-2 rounded-xl border border-slate-300">Batal</button>
